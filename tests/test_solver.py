@@ -271,3 +271,32 @@ def test_solver_agrees_with_square_array_series(d_over_p):
     assert f <= 0.45
     ratio = k / square_array_series(f, K_UNDERFILL, K_COPPER)
     assert 1 - 0.001 <= ratio <= 1 + 0.010
+
+
+# Conductivity map validation.
+
+
+def two_label_block():
+    labels = np.zeros((4, 4, 3), dtype=int)
+    labels[1:3, 1:3, :] = 1
+    return labels
+
+
+def test_label_missing_from_conductivity_map_raises():
+    with pytest.raises(ValueError, match=r"\b1\b"):
+        effective_conductivity(two_label_block(), {0: 0.5}, axis=0)
+    labels = two_label_block()
+    labels[0, 0, 0] = 7
+    with pytest.raises(ValueError, match=r"\[1, 7\]"):
+        effective_tensor(labels, {0: 0.5})
+
+
+@pytest.mark.parametrize("bad", [0.0, -1.0, math.inf, math.nan])
+def test_non_positive_or_non_finite_conductivity_raises(bad):
+    with pytest.raises(ValueError, match="conductivity"):
+        effective_conductivity(two_label_block(), {0: 0.5, 1: bad}, axis=0)
+
+
+def test_unused_labels_in_map_are_allowed():
+    k = effective_conductivity(np.zeros((3, 3, 3), dtype=int), {0: 2.0, 1: 400.0}, axis=0)
+    assert rel(k, 2.0) < 1e-8

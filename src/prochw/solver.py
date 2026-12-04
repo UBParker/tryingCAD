@@ -85,11 +85,16 @@ def _solve(
 ) -> _Solution:
     """Assemble and solve the finite-volume system with T = 1 / T = 0 on ``axis``."""
     labels = np.asarray(labels)
-    lut = np.zeros(int(labels.max()) + 1)
+    present = [int(lab) for lab in np.unique(labels)]
+    missing = [lab for lab in present if lab not in k_by_label]
+    if missing:
+        raise ValueError(f"labels {missing} are in the voxel grid but not in k_by_label")
     for lab, kv in k_by_label.items():
-        if lab < lut.size:
-            lut[lab] = kv
-    k = lut[labels].astype(float)
+        if not (kv > 0 and math.isfinite(kv)):
+            raise ValueError(f"conductivity for label {lab} must be positive and finite, got {kv}")
+    k = np.zeros(labels.shape)
+    for lab in present:
+        k[labels == lab] = float(k_by_label[lab])
     shape = k.shape
     n = k.size
     idx = np.arange(n).reshape(shape)
