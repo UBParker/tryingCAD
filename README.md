@@ -69,6 +69,18 @@ Through the layer both shapes give the parallel bound, so kz depends on the copp
 
 The exact series check applies only to circular pillars. Octagons are checked against the CAD, the parallel bound, in-plane symmetry and the Hashin-Shtrikman bounds, which hold for any two-phase layer with an isotropic in-plane tensor; an octagon with flats along x and y has every symmetry of the square lattice, which makes the tensor isotropic by the same argument as for the circle (see [docs/sources.md](docs/sources.md)).
 
+## Notebook: octagonal columns
+
+[`notebooks/octagon_columns.ipynb`](notebooks/octagon_columns.ipynb) shows the octagonal-pillar layer in seven figures: one column with its size convention, the layer in 3D, round and octagonal pillars at the same copper fraction, octagons growing until they nearly touch, temperature fields from the solver, the voxel mask against the exact outline, and kx and kz for octagon against circle. It is committed with its outputs, so GitHub shows the figures. The temperature fields, from `conduction_field` in `src/prochw/solver.py`:
+
+![Temperature and heat-flux streamlines in the octagon layer, driven through the layer and in the plane](docs/img/octagon_temperature.png)
+
+Driven through the layer, the isotherms are flat and the flux runs in the copper; driven in the plane, each column is nearly at one temperature and the flux lines bend into and out of the columns. To re-run the notebook, which also rewrites `docs/img/octagon_temperature.png` (under a minute):
+
+```sh
+uv run --group notebook jupyter nbconvert --to notebook --execute --inplace --ExecutePreprocessor.record_timing=False notebooks/octagon_columns.ipynb
+```
+
 ## How it is checked
 
 - Generator (`tests/test_bumps.py`): bump count is rows times columns, CAD volumes match the closed-form fraction, the same seed gives the same part, and invalid parameters raise.
@@ -78,6 +90,8 @@ The exact series check applies only to circular pillars. Octagons are checked ag
 - Solver against the square-array series (`tests/test_solver.py`): the series returns the matrix value at zero fraction and for equal conductivities, and its difference from the lower bound scales as f^5. At d/p = 0.5 the ratio kx / series falls from 1.0040 to 1.0021 to 1.0011 at 40, 80 and 160 voxels per pitch. At 40 voxels per pitch every sweep point up to 45 % copper lies between 0.1 % below and 1.0 % above the series.
 - Grid error, measured by refining the circle from 40 to 640 voxels per pitch: at 40 voxels per pitch the solver lies above the series by 0.02 to 0.8 % up to 45 % copper and 1.0 % at 51 %, and the excess roughly halves with each doubling. Above about 50 % copper the series' omitted terms limit this comparison. Subdividing each voxel of a fixed 40-per-pitch grid instead isolates the solver's own field error, which has the opposite sign (0.3 % low at d/p = 0.2 to 1.07 % low at 0.7); the stair-stepped circle adds more than that back.
 - Polygon pillars (`tests/test_polygon_pillars.py`): `sides` of 2, 0, 2.5, 8.0 or `True` is rejected, and `sides=None` gives the circle's closed-form fraction and CAD volume, and the same voxel mask and tensor as a circle mask written out in the test. `scripts/sweep.py` reprints the table above unchanged and the existing images regenerate byte for byte. For 3, 4, 6 and 8 sides the CAD volume equals the closed form to 1e-9 relative and pillars plus underfill equal the block. The octagon's bounding box is `diameter_um * cos(pi / 8)` wide along both x and y, and for 3, 4, 5, 6 and 8 sides the solid's corners lie at angles (2k + 1)π / n on the circumscribed circle. The voxel fraction at 256 voxels per pitch is within 1 % of the CAD fraction. Orientation between CAD and voxels: every voxel centre between the inscribed and circumscribed circles (where a rotated polygon would differ) is classified the same by the voxelizer and by a point-in-solid query on the build123d prism, for 3, 6 and 8 sides, and the voxel mask's extent along x and y matches the solid's bounding box to one voxel; rotating either the CAD or the voxel polygon by π / n makes these tests fail. Physics for octagons: kz equals the parallel bound, kx equals ky to 1e-6, and at six diameters from 0.25 to 0.95 of the pitch kx lies between the two-dimensional Hashin-Shtrikman bounds with no allowance.
+- Temperature field (`tests/test_conduction_field.py`): `conduction_field` gives a uniform block a temperature linear between the two boundary temperatures and uniform flux, gives stacked slabs the analytical piecewise-linear profile, and conserves flux through every cross-section; the conductivity from its boundary flux equals `effective_conductivity`.
+- Notebook (`tests/test_notebook.py`, without running it): every code cell has been executed in order with no errors or stderr, the outputs are PNG images and plain text only, the file holds no absolute paths and stays under 3 MB.
 - CAD joined to solver (`tests/test_layer_tensor.py`): for a sampled layer, `effective_tensor_for` gives kz equal to the parallel bound and kx equal to ky between the bounds, and the voxel bump fraction at 256 voxels per pitch is within 1 % of the fraction from the build123d solids.
 
 ## Run it
