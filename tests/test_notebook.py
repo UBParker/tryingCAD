@@ -64,11 +64,20 @@ def test_outputs_are_static_figures_and_text(nb):
 
 def test_no_absolute_paths_or_home_directory(text):
     assert not ABSOLUTE_PATH.search(text)
+    # The home directory as an absolute path only: its bare name can be an
+    # ordinary word of the notebook.
     home = os.path.expanduser("~")
     assert home not in text
-    name = os.path.basename(home)
-    if len(name) >= 4:  # a very short user name could match ordinary text
-        assert name not in text
+
+
+def test_home_directory_name_in_ordinary_text_is_not_a_path(text, monkeypatch):
+    # A home directory whose name is an ordinary word of the notebook must not
+    # trip the check; only absolute paths count.
+    monkeypatch.setenv("HOME", "/Users/columns")
+    assert "columns" in text
+    test_no_absolute_paths_or_home_directory(text)
+    with pytest.raises(AssertionError):
+        test_no_absolute_paths_or_home_directory(text + " saved to /Users/columns/x.png")
 
 
 def test_size_stays_small():
