@@ -117,7 +117,7 @@ def main() -> None:
     ax.set_yscale("log")
     ax.set_ylabel("Effective conductivity, W/(m K)")
     ax.set_title(
-        f"Cu bumps in underfill: pitch {PITCH:.0f} um, height {HEIGHT:.0f} um, "
+        f"Cu bumps in underfill: pitch {PITCH:.0f} µm, height {HEIGHT:.0f} µm, "
         f"{ROWS}x{COLS} cells, {N_PER_PITCH} voxels/pitch",
         fontsize=10,
     )
