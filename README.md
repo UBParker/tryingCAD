@@ -1,6 +1,6 @@
 # tryingCAD
 
-This project generates micro-bump interconnect layers as parametric CAD solids in [build123d](https://build123d.readthedocs.io/en/latest/), each a square grid of copper cylinders running through a block of underfill, drawn reproducibly from a seed. It then voxelizes each layer and computes its effective thermal conductivity in three directions (kx, ky, kz) with a finite-volume steady conduction solver.
+This project generates micro-bump interconnect layers as parametric CAD solids in [build123d](https://build123d.readthedocs.io/en/latest/), each a square grid of copper cylinders running through a block of underfill, drawn reproducibly from a seed. It then builds a voxel grid for each layer from the same parameters, recomputing the pillar cross-section analytically rather than reading the CAD solids, and computes its effective thermal conductivity in three directions (kx, ky, kz) with a finite-volume steady conduction solver; the build123d solids are used for drawing and for the volume and point-in-solid checks in the tests.
 
 ![Close-up of the patch from seed 0](docs/img/closeup.png)
 
@@ -129,6 +129,7 @@ Every sampled range, material value and bound formula, from [docs/sources.md](do
 - It solves steady conduction only, with no transients, convection or radiation.
 - It does not model warpage or any mechanical behaviour.
 - It has no contact or interface resistance between bump and underfill or at the pad.
+- The solver does not consume the CAD solids, so a defect in the CAD would not reach the solver; the tests tie the two together only by volume fraction and orientation checks (point-in-solid queries and the bounding-box extent).
 - The solver works on cubic voxels, so curved and diagonal bump walls are stair-stepped and the copper fraction differs slightly from the CAD.
 - Everything runs at laptop scale, on patches of a few to a few dozen bumps.
 - It has not been compared with any commercial or other tool.
