@@ -9,6 +9,8 @@ fractions). Resistances per unit area are in mm^2 K / W when lengths are in
 micrometres and conductivities in W/(m K).
 """
 
+import itertools
+
 import numpy as np
 import pytest
 
@@ -19,7 +21,7 @@ from prochw.solver import (
     parallel_bound,
     voxelize_bump_layer,
 )
-from prochw.stack import K_SILICON, SILICON, stack_labels, stack_resistance
+from prochw.stack import K_SILICON, SILICON, stack_field, stack_labels, stack_resistance
 
 PITCH = 20.0
 
@@ -108,7 +110,7 @@ def test_large_silicon_conductivity_approaches_homogenized():
     for k_si in (1e2, 1e3, 1e4, 1e5, 1e6):
         res = stack_resistance(PITCH, 11.0, 20.0, 10.0, 16, k_silicon=k_si)
         excess.append(res.r_excess)
-    assert all(a > b > 0 for a, b in zip(excess, excess[1:]))
+    assert all(a > b > 0 for a, b in itertools.pairwise(excess))
     assert res.ratio - 1.0 < 1e-4
     # Roughly 1 / k_si once k_si is well above the copper conductivity.
     assert excess[3] * 1e5 == pytest.approx(excess[4] * 1e6, rel=0.05)
@@ -140,6 +142,17 @@ def test_resolved_resistance_is_never_below_homogenized(diameter, height, t, sid
     res = stack_resistance(PITCH, diameter, height, t, 16, sides=sides, k_pillar=k_pillar)
     assert res.r_resolved >= res.r_homogenized * (1 - 1e-12)
     assert res.ratio >= 1 - 1e-12
+
+
+def test_field_matches_resistance_and_conserves_flux():
+    labels, field = stack_field(PITCH, 11.0, 20.0, 10.0, 16)
+    h = PITCH / 16
+    assert labels.shape == (16, 16, 32)  # 8 + 16 + 8 voxels of 1.25 um
+    res = stack_resistance(PITCH, 11.0, 20.0, 10.0, 16)
+    length = labels.shape[2] * h
+    assert length / field.conductivity == pytest.approx(res.r_resolved, rel=1e-9)
+    totals = field.flux[2].sum(axis=(0, 1))
+    np.testing.assert_allclose(totals, totals[0], rtol=1e-8)
 
 
 def test_grid_refinement_of_implied_conductivity():
