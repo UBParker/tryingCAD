@@ -17,7 +17,7 @@ from prochw.dataset import (
     solve_cell,
     write_csv,
 )
-from prochw.dataset_checks import find_duplicates, validity_violations
+from prochw.dataset_checks import distinct_geometries, find_duplicates, validity_violations
 
 N = 6  # voxels per pitch: enough for a plain layer, far too coarse for numbers
 
@@ -147,3 +147,12 @@ def test_checker_flags_corrupted_rows():
     dup = find_duplicates(bad)
     assert [records[2]["seed"], 99] in dup["parameter_duplicates"]
     assert records[2]["seed"] in dup["reused_seeds"]
+
+
+def test_distinct_geometries_groups_identical_voxel_masks():
+    # At 6 voxels per pitch every diameter/pitch in 0.50 to 0.60 gives the same
+    # circle mask, so the plain samples collapse onto one solved geometry.
+    records = make_records([0, 1, 2, 3], N, "plain")
+    geo = distinct_geometries(records)
+    assert geo["count"] < len(records)
+    assert max(geo["max_within_spread"].values()) < 1e-9

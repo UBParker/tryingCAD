@@ -32,6 +32,7 @@ from prochw.dataset import (  # noqa: E402
 )
 from prochw.dataset_checks import (  # noqa: E402
     coverage,
+    distinct_geometries,
     find_duplicates,
     outliers,
     rank_correlations,
@@ -120,6 +121,14 @@ def report_one(d: Path, args) -> dict:
         lines.append(f"| {row['name']} | {fmt(row.get('min'), '.4g')} | "
                      f"{fmt(row.get('max'), '.4g')} | {row['unique']} | {row['flag']} |")
 
+    geo = distinct_geometries(records)
+    sp = geo["max_within_spread"]
+    eps = [r["f_cu_voxel"] / r["f_cu_exact"] - 1 for r in ok]
+    lines += ["", f"Distinct solved voxel geometries: {geo['count']} among {len(ok)} samples. "
+              f"Within one geometry the outputs differ by at most {sp['kx']:.1e} (kx), "
+              f"{sp['ky']:.1e} (ky), {sp['kz']:.1e} (kz) relative. Copper fraction in the "
+              f"voxels against the closed form: {100 * min(eps):+.1f} % to "
+              f"{100 * max(eps):+.1f} %, median |.| {100 * float(np.median(np.abs(eps))):.1f} %."]
     lines += ["", "### Rank correlation (Spearman) of each output with each input", "",
               "| input | " + " | ".join(RANK_OUTPUTS) + " |",
               "|---|" + "---|" * len(RANK_OUTPUTS)]

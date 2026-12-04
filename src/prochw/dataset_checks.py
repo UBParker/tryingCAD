@@ -160,3 +160,26 @@ def outliers(
                for r, zi in zip(ok, z) if abs(zi) > n_sigma]
     return {"output": output, "flagged": flagged, "robust_sd": sd, "coef": coef.tolist(),
             "residual_sd": float(np.std(res)), "x": x, "y": y, "z": z}
+
+
+def distinct_geometries(records: Sequence[Mapping]) -> dict:
+    """Distinct solved voxel geometries, and the spread of each output within one.
+
+    Two samples count as the same geometry when their voxel copper and solder
+    fractions (to 1e-12) and their voxel counts along z (total, cap, pad) agree.
+    Within such a group the outputs should agree to solver round-off; the
+    largest relative spread is returned so that this can be checked.
+    """
+    groups = defaultdict(list)
+    for r in records:
+        if r["status"] != "ok":
+            continue
+        key = (round(r["f_cu_voxel"], 12), round(r["f_sn_voxel"], 12), r["nz"],
+               r["cap_voxels"], r["pad_voxels"])
+        groups[key].append(r)
+    spread = {k: 0.0 for k in OUTPUTS}
+    for g in groups.values():
+        for k in OUTPUTS:
+            v = [r[k] for r in g]
+            spread[k] = max(spread[k], (max(v) - min(v)) / abs(min(v)))
+    return {"count": len(groups), "max_within_spread": spread}
