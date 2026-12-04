@@ -9,6 +9,20 @@ Each range used by `sample_params` in `src/prochw/bumps.py`, with the source it 
 | Height / pitch | 1.0 to 1.1 | LaPedus 2021, "Scaling Bump Pitches In Advanced Packaging", Semiconductor Engineering, quoting Onto Innovation: "18μm pitch with 9μm diameter and 20μm tall" and "10μm pitch with 5μm diameter and 10μm tall". [trade press] https://semiengineering.com/scaling-bump-pitches-in-advanced-packaging. Caveat: these are as-plated pillar heights, not the bonded joint gap, which is what the patch thickness should represent. A better source for bonded gap at this pitch was not found. |
 | Rows, columns | 4 to 8 each | Illustrative, no source. Chosen to keep patches small enough for fast CAD and later solves. |
 
+# Ranges used by `sample_capped_params`
+
+`sample_capped_params(seed)` in `src/prochw/bumps.py` takes pitch, diameter, height and grid from `sample_params(seed)` unchanged and adds a solder cap and two copper pads.
+
+| Parameter | Range | Source |
+|---|---|---|
+| Solder cap height / layer height | 0.1 to 0.4 | Upper end: H.-Y. Hsiao, A. D. Trigg and T. C. Chai 2015, "Failure Mechanism for Fine Pitch Microbump in Cu/Sn/Cu System During Current Stressing", IEEE Transactions on Components, Packaging and Manufacturing Technology 5(3), 314 to 319, https://doi.org/10.1109/TCPMT.2015.2398416 (journal reference confirmed on Crossref). Read in the author manuscript on the A*STAR open access repository, https://oar.a-star.edu.sg/storage/v/vdqy837gm2/failure-mechanism-for-fine-pitch-micro-bump-in-cusncu-system-during-current-stressing.pdf: "There are 664 bumps on a pitch of 40 µm", "Cu pillar (diameter 20 µm)", "The thickness of Cu pillar decreased from 20µm to 7µm" (after current stressing, so 20 µm as built) and "Before assembly the tin layer on top of the Cu pillar was about 12 µm thick", a cap of 12 / 32 = 0.375 of the as-plated stack. Caveats: the cap is pure Sn, not SnAg; the pitch is 40 µm, twice the sampled pitch; and as-plated thickness, like the height caveat above, is not the bonded thickness. Lower end, 0.1: illustrative, no source; bonding squeezes the cap and converts part of it to intermetallic. Peer-reviewed journal paper, read as the author manuscript. |
+| Pad diameter / pillar diameter | 1.0 to 1.3, at most 0.95 of the pitch | Illustrative, no source. |
+| Pad thickness | 1 to 2 µm | Illustrative, no source. |
+
+# Sources for material values
+
+See [materials.md](materials.md). The solder value, 57.26 W/(m K) for Castin (Sn-2.5Ag-0.8Cu-0.5Sb), is from NIST and Colorado School of Mines, "Database for Solder Properties with Emphasis on New Lead-free Solders", Release 4.0, 2002, Table 2.2.2, https://www.msed.nist.gov/solder/NIST_LeadfreeSolder_v4.pdf [government compilation]. A contradicting 33 W/(m K) for 96.5Sn/3.5Ag is in the Indium Corporation Solder Ribbon and Foil data sheet, https://conro.com/downloads/Manuals/Solder-Ribbon-and-Foil.pdf [vendor data sheet]; materials.md explains why it is not used.
+
 # Sources for formulas
 
 | Formula | Where it is used | Source |
@@ -23,3 +37,9 @@ Setting d = 2 and simplifying (k1 = k_low, k2 = k_high, f2 the high-conductivity
     upper = k2 (k1 + k2 − f1 (k2 − k1)) / (k1 + k2 + f1 (k2 − k1))
 
 Checked symbolically: both equal k1 at f2 = 0 and k2 at f2 = 1; upper − lower = f1 f2 (k2 − k1)³ / ((k1 + k2 − f2 (k2 − k1)) (k1 + k2 + f1 (k2 − k1))) ≥ 0; lower − series = f1 f2 k1 (k2 − k1)² / ((k2 − f2 (k2 − k1)) (k1 + k2 − f2 (k2 − k1))) ≥ 0; parallel − upper = f1 f2 (k2 − k1)² / (k1 + k2 + f1 (k2 − k1)) ≥ 0. The slope of the lower bound at f2 = 0 is 2 k1 (k2 − k1) / (k1 + k2), the dilute limit for circular inclusions.
+
+# Estimates for heat through a segmented layer
+
+| Estimate | Where it is used | Source |
+|---|---|---|
+| Insulated columns (lower bound on kz) and isothermal planes (upper bound on kz) | `insulated_columns_estimate` and `isothermal_planes_estimate` in `src/prochw/solver.py`, `tests/test_capped_bumps.py`, `scripts/cap_effect.py` | Derived here, no source opened. Insulated columns: every line of voxels along the drive axis in series, the lines in parallel. Isothermal planes: every voxel layer normal to the drive axis replaced by its arithmetic mean, the layers in series. Thomson's principle (the true flow dissipates least among divergence-free flows of the same total current) with the column-wise flow as trial gives the lower bound; Dirichlet's principle (the true temperature dissipates least among fields with the same end temperatures) with a temperature depending on the drive coordinate only gives the upper bound. Both hold for the voxel network as well as the continuum: a column's series value is exactly the chain of harmonic-mean face conductances the solver uses, and the layer-to-layer conductance of a z-only trial field on the network, the sum over columns of 2 ka kb / (ka + kb), is at most the series combination of the two layer sums. For full-height pillars both reduce to the parallel bound. |
