@@ -18,9 +18,16 @@ from prochw.bumps import BumpLayerParams
 
 DIRECT_MAX_UNKNOWNS = 40_000
 
-# Material conductivities in W/(m K); see docs/materials.md.
-K_COPPER = 401.0  # Engineering ToolBox, pure copper at 0 C [reference website]
-K_UNDERFILL = 0.5  # illustrative, no source
+# Material conductivities in W/(m K), defined here once and imported elsewhere;
+# see docs/materials.md.
+#
+# Copper, 401 W/(m K): Engineering ToolBox, "Metals, Metallic Elements and Alloys:
+# Thermal Conductivities", row "Copper, pure", at 0 C.
+# Source type: reference website, not peer-reviewed.
+# https://www.engineeringtoolbox.com/thermal-conductivity-metals-d_858.html
+K_COPPER = 401.0
+# Epoxy underfill, 0.5 W/(m K): illustrative, no source.
+K_UNDERFILL = 0.5
 
 
 def voxelize_bump_layer(
@@ -110,10 +117,26 @@ def effective_tensor(
 
 
 def series_bound(fractions: Sequence[float], ks: Sequence[float]) -> float:
+    """Lower Wiener bound: the volume-weighted harmonic mean, 1 / sum(f_i / k_i).
+
+    Exact for layers stacked across the heat flow. Source: T. R. Ferguson and
+    M. Z. Bazant 2012, "Nonequilibrium Thermodynamics of Porous Electrodes",
+    J. Electrochem. Soc. 159, A1967, doi:10.1149/2.048212jes; eqs. (20) and (21)
+    as read in the arXiv version, https://arxiv.org/abs/1204.2934 (v3).
+    Peer-reviewed journal paper; equations read in the arXiv preprint.
+    """
     return 1.0 / sum(f / kv for f, kv in zip(fractions, ks))
 
 
 def parallel_bound(fractions: Sequence[float], ks: Sequence[float]) -> float:
+    """Upper Wiener bound: the volume-weighted arithmetic mean, sum(f_i k_i).
+
+    Exact for layers lying along the heat flow. Source: T. R. Ferguson and
+    M. Z. Bazant 2012, "Nonequilibrium Thermodynamics of Porous Electrodes",
+    J. Electrochem. Soc. 159, A1967, doi:10.1149/2.048212jes; eqs. (19) and (21)
+    as read in the arXiv version, https://arxiv.org/abs/1204.2934 (v3).
+    Peer-reviewed journal paper; equations read in the arXiv preprint.
+    """
     return sum(f * kv for f, kv in zip(fractions, ks))
 
 
@@ -142,10 +165,13 @@ def hashin_shtrikman_2d(
     inclusions in a low-conductivity matrix (coated cylinders with the low phase
     outside); the upper bound swaps the roles.
 
-    Source: S. Torquato and D. Chen, "Multifunctional hyperuniform cellular
-    networks: optimality, anisotropy and disorder", Multifunct. Mater. 1, 015001
-    (2018), doi:10.1088/2399-7532/aaca91; preprint https://arxiv.org/abs/1808.02553.
-    Original derivation (3D): Z. Hashin and S. Shtrikman, J. Appl. Phys. 33, 3125 (1962).
+    Source: S. Torquato and D. Chen 2018, "Multifunctional hyperuniform cellular
+    networks: optimality, anisotropy and disorder", Multifunct. Mater. 1, 015001,
+    doi:10.1088/2399-7532/aaca91, eqs. (38) to (40). Peer-reviewed journal paper,
+    but the equations were read in the arXiv preprint,
+    https://arxiv.org/abs/1808.02553 (PDF page 7, section 3.3), not in the journal.
+    The original derivation is Z. Hashin and S. Shtrikman 1962, J. Appl. Phys. 33,
+    3125, which was not opened here.
     """
     if not 0.0 <= fraction_high <= 1.0:
         raise ValueError("fraction_high must be in [0, 1]")

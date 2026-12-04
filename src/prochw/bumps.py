@@ -17,24 +17,36 @@ import numpy as np
 from build123d import Box, Compound, Cylinder, Part, Pos
 
 # Pitch range, 15 to 20 um.
-# Source [vendor page]: Vinci, HBM paper page, "micro-bump arrays (~15-20 um pitch)".
+# Source: Vinci (getvinci.ai), research page on thermal and warpage analysis of
+# 2.5D HBM packages, which says "micro-bump arrays (~15-20 um pitch)".
+# Source type: vendor page, not peer-reviewed.
 # https://www.getvinci.ai/research/deterministic-solver-accurate-thermal-and-warpage-analysis-at-manufacturing-resolution-for-advanced-2-5d-hbm-packages/
 PITCH_RANGE_UM = (15.0, 20.0)
 
 # Bump diameter as a fraction of pitch, 0.50 to 0.60.
-# Lower end: De Vos et al. 2011, IEEE ECTC, "20um pitch CuSn electroplated
-# microbump" with "10um diameter bumps" (0.50). DOI 10.1109/ECTC.2011.5898486
-# Upper end [trade press]: LaPedus, Semiconductor Engineering 2019, "A 20um pitch
-# involves a 11 to 12um pillar size" (0.55 to 0.60).
+# Lower end, 0.50: De Vos et al. 2011, "High density 20um pitch CuSn microbump
+# process for high-end 3D applications", IEEE 61st ECTC, pp. 27 to 31. The
+# abstract reports "10um diameter bumps" at "20um pitch".
+# Source type: conference paper (IEEE ECTC).
+# https://doi.org/10.1109/ECTC.2011.5898486
+# (record: https://imec-publications.be/handle/20.500.12860/18808)
+# Upper end, 0.60: LaPedus 2019, "The Race To Next-Gen 2.5D/3D Packages",
+# Semiconductor Engineering: "A 20um pitch involves a 11 to 12um pillar size
+# with 8 to 9um spacing" (0.55 to 0.60).
+# Source type: trade press, not peer-reviewed.
 # https://semiengineering.com/the-race-to-next-gen
 DIAMETER_TO_PITCH_RANGE = (0.50, 0.60)
 
 # Bump height as a fraction of pitch, 1.0 to 1.1.
-# Source [trade press, quoting Onto Innovation]: LaPedus, Semiconductor
-# Engineering 2021, "18um pitch with 9um diameter and 20um tall" (1.11) and
-# "10um pitch with 5um diameter and 10um tall" (1.0).
+# Source: LaPedus 2021, "Scaling Bump Pitches In Advanced Packaging",
+# Semiconductor Engineering, quoting Onto Innovation: "18um pitch with 9um
+# diameter and 20um tall" (1.11) and "10um pitch with 5um diameter and 10um
+# tall" (1.0).
+# Source type: trade press, not peer-reviewed.
 # https://semiengineering.com/scaling-bump-pitches-in-advanced-packaging
-# Caveat: these are as-plated pillar heights, not the bonded joint gap.
+# Caveat: these are as-plated pillar heights, not the bonded joint gap, which is
+# what the patch thickness should represent. A better source for bonded gap at
+# this pitch was not found.
 HEIGHT_TO_PITCH_RANGE = (1.0, 1.1)
 
 # Rows and columns per patch, 4 to 8 each.

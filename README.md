@@ -69,6 +69,7 @@ Every sampled range, material value and bound formula, from [docs/sources.md](do
 | Rows, columns | 4 to 8 each | Illustrative, no source. Chosen to keep patches small enough for fast CAD and later solves. | illustrative |
 | Copper (pure) conductivity | 401 W/(m K) | [Engineering ToolBox, Metals, Metallic Elements and Alloys: Thermal Conductivities](https://www.engineeringtoolbox.com/thermal-conductivity-metals-d_858.html), row "Copper, pure", 0 °C | reference website, not peer-reviewed |
 | Epoxy underfill conductivity | 0.5 W/(m K) | illustrative, no source | illustrative |
+| Series and parallel (Wiener) bounds | eqs. (19) to (21) | Ferguson and Bazant 2012, "Nonequilibrium Thermodynamics of Porous Electrodes", J. Electrochem. Soc. 159, A1967. [doi:10.1149/2.048212jes](https://doi.org/10.1149/2.048212jes) ([arXiv:1204.2934](https://arxiv.org/abs/1204.2934), where the equations were read) | journal paper; equations read in the arXiv preprint |
 | Hashin-Shtrikman bounds in d dimensions, used with d = 2 | eqs. (38) to (40) | Torquato and Chen 2018, "Multifunctional hyperuniform cellular networks: optimality, anisotropy and disorder", Multifunct. Mater. 1, 015001. [doi:10.1088/2399-7532/aaca91](https://doi.org/10.1088/2399-7532/aaca91) ([arXiv:1808.02553](https://arxiv.org/abs/1808.02553), where the equations were read) | journal paper; equations read in the arXiv preprint |
 
 ## What this does not do
