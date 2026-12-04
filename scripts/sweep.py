@@ -33,8 +33,12 @@ N_PER_PITCH = 40  # highest resolution that keeps the script under about a minut
 # Material conductivities are imported from prochw.solver, where each carries its
 # citation: K_COPPER = 401 W/(m K), Engineering ToolBox, "Copper, pure" at 0 C,
 # https://www.engineeringtoolbox.com/thermal-conductivity-metals-d_858.html
-# (reference website, not peer-reviewed); K_UNDERFILL = 0.5 W/(m K), illustrative,
-# no source. The bound functions imported above cite their sources in their
+# (reference website, not peer-reviewed); K_UNDERFILL = 0.5 W/(m K), a
+# representative value within 0.4 to 0.61 W/(m K) from a YINCAE white paper
+# (https://www.smtnet.com/library/files/upload/WP112213.pdf, vendor white paper)
+# and the Henkel LOCTITE ECCOBOND FP4531 data sheet
+# (https://datasheets.tdx.henkel.com/LOCTITE-ECCOBOND-FP4531-en_GL.pdf, vendor
+# data sheet). The bound functions imported above cite their sources in their
 # docstrings in src/prochw/solver.py.
 K = {0: K_UNDERFILL, 1: K_COPPER}
 OUT = Path(__file__).resolve().parents[1] / "docs" / "img" / "sweep.png"

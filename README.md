@@ -72,7 +72,7 @@ Every sampled range, material value and bound formula, from [docs/sources.md](do
 | Height / pitch | 1.0 to 1.1 | LaPedus 2021, "Scaling Bump Pitches In Advanced Packaging", Semiconductor Engineering, quoting Onto Innovation: "18μm pitch with 9μm diameter and 20μm tall" and "10μm pitch with 5μm diameter and 10μm tall". [link](https://semiengineering.com/scaling-bump-pitches-in-advanced-packaging). Caveat: these are as-plated pillar heights, not the bonded joint gap, which is what the patch thickness should represent. A better source for bonded gap at this pitch was not found. | trade press |
 | Rows, columns | 4 to 8 each | Illustrative, no source. Chosen to keep patches small enough for fast CAD and later solves. | illustrative |
 | Copper (pure) conductivity | 401 W/(m K) | [Engineering ToolBox, Metals, Metallic Elements and Alloys: Thermal Conductivities](https://www.engineeringtoolbox.com/thermal-conductivity-metals-d_858.html), row "Copper, pure", 0 °C | reference website, not peer-reviewed |
-| Epoxy underfill conductivity | 0.5 W/(m K) | illustrative, no source | illustrative |
+| Epoxy underfill conductivity | 0.5 W/(m K) | Representative value within 0.4 to 0.61 W/(m K). Liu and Yin 2013, YINCAE white paper: "silica filled underfill is normally known as 0.4-0.5W/mk". [link](https://www.smtnet.com/library/files/upload/WP112213.pdf). Henkel LOCTITE ECCOBOND FP4531 data sheet, an epoxy flip chip on flex underfill: "Thermal Conductivity, W/(m-K) 0.61". [link](https://datasheets.tdx.henkel.com/LOCTITE-ECCOBOND-FP4531-en_GL.pdf) | vendor white paper; vendor data sheet |
 | Series and parallel (Wiener) bounds | eqs. (19) to (21) | Ferguson and Bazant 2012, "Nonequilibrium Thermodynamics of Porous Electrodes", J. Electrochem. Soc. 159, A1967. [doi:10.1149/2.048212jes](https://doi.org/10.1149/2.048212jes) ([arXiv:1204.2934](https://arxiv.org/abs/1204.2934), where the equations were read) | journal paper; equations read in the arXiv preprint |
 | Hashin-Shtrikman bounds in d dimensions, used with d = 2 | eqs. (38) to (40) | Torquato and Chen 2018, "Multifunctional hyperuniform cellular networks: optimality, anisotropy and disorder", Multifunct. Mater. 1, 015001. [doi:10.1088/2399-7532/aaca91](https://doi.org/10.1088/2399-7532/aaca91) ([arXiv:1808.02553](https://arxiv.org/abs/1808.02553), where the equations were read) | journal paper; equations read in the arXiv preprint |
 | Square-array series, to f^12 | eq. (76) | Godin 2012, "The effective conductivity of a periodic lattice of circular inclusions", J. Math. Phys. 53, 063703. [doi:10.1063/1.4726213](https://doi.org/10.1063/1.4726213) ([arXiv:1201.1419](https://arxiv.org/abs/1201.1419), where the equation was read) | journal paper; equation read in the arXiv preprint |
@@ -86,7 +86,7 @@ Every sampled range, material value and bound formula, from [docs/sources.md](do
 - The solver works on cubic voxels, so curved bump walls are stair-stepped and the copper fraction differs slightly from the CAD.
 - Everything runs at laptop scale, on patches of a few to a few dozen bumps.
 - It has not been compared with any commercial or other tool.
-- The underfill conductivity of 0.5 W/(m K) is illustrative and has no source.
+- The underfill conductivity of 0.5 W/(m K) is a representative value from vendor sources for flip chip underfill, not a measured value for a particular product or for micro-bump underfill.
 
 ## License
 

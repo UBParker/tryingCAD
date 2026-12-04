@@ -27,7 +27,16 @@ DIRECT_MAX_UNKNOWNS = 40_000
 # Source type: reference website, not peer-reviewed.
 # https://www.engineeringtoolbox.com/thermal-conductivity-metals-d_858.html
 K_COPPER = 401.0
-# Epoxy underfill, 0.5 W/(m K): illustrative, no source.
+# Epoxy underfill, 0.5 W/(m K): a representative value within the cited range of
+# 0.4 to 0.61 W/(m K), not the value of one product.
+# Liu and Yin 2013, "A Novel High Thermal Conductive Underfill for Flip Chip
+# Application", YINCAE white paper: "silica filled underfill is normally known as
+# 0.4-0.5W/mk". Source type: vendor white paper, not peer-reviewed.
+# https://www.smtnet.com/library/files/upload/WP112213.pdf
+# Henkel, LOCTITE ECCOBOND FP4531 technical data sheet (March 2019), an epoxy
+# flip chip on flex underfill, 62 % filler: "Thermal Conductivity, W/(m-K) 0.61".
+# Source type: vendor data sheet, typical value.
+# https://datasheets.tdx.henkel.com/LOCTITE-ECCOBOND-FP4531-en_GL.pdf
 K_UNDERFILL = 0.5
 
 
