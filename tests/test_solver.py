@@ -148,29 +148,38 @@ def test_hs_2d_rejects_bad_input():
 # two-dimensional, and the square array has square symmetry, so its in-plane
 # conductivity tensor is isotropic and the 2D Hashin-Shtrikman bounds apply.
 #
-# Discretisation tolerance. Refining the field on the same voxel geometry
-# (splitting each voxel into 2x2, 4x4 and 8x8 sub-voxels, which leaves the
-# copper fraction unchanged) shows that at 40 voxels per pitch the solver
-# underestimates k_xy of that geometry by 0.30 % at d/p = 0.2, 0.71 % at 0.5
-# and 1.91 % at 0.9, always from below, with the error roughly halving per
-# refinement (first order). So the lower bound gets a 2 % allowance and the
-# upper bound none, since an underestimate cannot push the solver above it.
-HS_N_PER_PITCH = 40
-HS_LOWER_TOL = 0.02
+# Discretisation error, measured by refining the circle: voxelizing the same
+# cylinder at 40, 80, 160, 320 and 640 voxels per pitch and comparing with the
+# square-array series to f^12 (Godin 2012) at each grid's own copper fraction.
+# At 40 voxels per pitch the solver overestimates k_xy, by 0.02 to 0.8 % for
+# copper fractions up to 0.45 (0.40 % at d/p = 0.5, 0.80 % at 0.7 and 0.75),
+# 1.0 % at f = 0.51, 2.0 % at 0.57 and 4.9 % at 0.64. The ratio falls toward 1
+# roughly by half per doubling (first order, from above; d/p = 0.2 is the one
+# exception, 1.0002 at 40 and 1.0005 at 80), and at 640 voxels per pitch it is
+# within 0.1 % up to f = 0.45. Subdividing each voxel of a fixed 40-per-pitch
+# geometry instead (2x2 to 8x8 sub-voxels, same copper fraction) isolates the
+# solver's own field error, which has the opposite sign: k_xy of that voxel
+# geometry is underestimated by 0.30 % at d/p = 0.2 to 1.07 % at 0.7. The
+# stair-stepped boundary adds more than that back, so the net error is upward.
+N_PER_PITCH = 40
+SWEEP_D_OVER_P = np.linspace(0.2, 0.9, 15)  # the points of scripts/sweep.py
 
 
 def in_plane_and_fraction(d_over_p):
     p = 20.0
-    labels = voxelize_bump_layer(p, d_over_p * p, 2 * p / HS_N_PER_PITCH, 2, 2, HS_N_PER_PITCH)
+    labels = voxelize_bump_layer(p, d_over_p * p, 2 * p / N_PER_PITCH, 2, 2, N_PER_PITCH)
     k = effective_conductivity(labels, {0: K_UNDERFILL, 1: K_COPPER}, axis=0)
     return k, float(labels.mean())
 
 
-@pytest.mark.parametrize("d_over_p", [0.2, 0.35, 0.5, 0.65, 0.8, 0.9])
+@pytest.mark.parametrize("d_over_p", SWEEP_D_OVER_P)
 def test_bump_layer_in_plane_within_hs_2d(d_over_p):
+    # No allowance below the lower bound: the measured net discretisation error
+    # is upward, and at 40 voxels per pitch the smallest k_xy / lower over the
+    # sweep is 1.0002 (d/p = 0.2).
     k, f = in_plane_and_fraction(d_over_p)
     lo, hi = hashin_shtrikman_2d(f, K_UNDERFILL, K_COPPER)
-    assert k >= lo * (1 - HS_LOWER_TOL)
+    assert k >= lo
     assert k <= hi
 
 
@@ -183,7 +192,7 @@ def test_bump_layer_in_plane_near_hs_lower_at_low_fraction(d_over_p):
     assert abs(k / lo - 1) < 0.03
 
 
-# Square-array series (Godin 2012, eq. (76)), truncated after f^5.
+# Square-array series (Godin 2012, eq. (76)), printed through f^12.
 
 
 def test_square_array_series_at_zero_fraction():
@@ -210,8 +219,54 @@ def test_square_array_series_matches_hs_lower_through_f4(k_m, k_c, f):
     # next-order correction with margin and fails if the f^5 coefficient or any
     # lower-order term is wrong (an error in the f^4 term would give a ratio of 16).
     def diff(x):
-        return square_array_series(x, k_m, k_c) - hashin_shtrikman_2d(x, k_m, k_c)[0]
+        return square_array_series(x, k_m, k_c, order=5) - hashin_shtrikman_2d(x, k_m, k_c)[0]
 
     ratio = diff(f) / diff(f / 2)
     assert abs(ratio / 32 - 1) < 0.03
     assert diff(f) > 0
+
+
+def test_square_array_series_order_limits():
+    with pytest.raises(ValueError):
+        square_array_series(0.1, 1.0, 3.0, order=13)
+    with pytest.raises(ValueError):
+        square_array_series(0.1, 1.0, 3.0, order=-1)
+    # Adding the f^6 to f^12 terms changes a dilute result by O(f^6) only: the
+    # f^6 coefficient 2 (a^6 + 6 a^4 S2^2 / pi^4) is about 3.2 for copper in
+    # underfill, and the f^7 to f^12 terms are smaller by a factor near f.
+    lo5 = square_array_series(0.01, K_UNDERFILL, K_COPPER, order=5)
+    lo12 = square_array_series(0.01, K_UNDERFILL, K_COPPER)
+    assert 0 < lo12 - lo5 < 4 * K_UNDERFILL * 0.01**6
+
+
+def single_cell_in_plane(d_over_p, n):
+    p = 20.0
+    labels = voxelize_bump_layer(p, d_over_p * p, p / n, 1, 1, n)  # one voxel layer
+    k = effective_conductivity(labels, {0: K_UNDERFILL, 1: K_COPPER}, axis=0)
+    return k, float(labels.mean())
+
+
+def test_solver_converges_to_square_array_series():
+    # One cell is enough: the cell faces are symmetry planes of the square array,
+    # so insulated sides and fixed-temperature ends give the periodic answer.
+    # Measured ratios at d/p = 0.5: 1.0040, 1.0021, 1.0011.
+    ratios = []
+    for n in (40, 80, 160):
+        k, f = single_cell_in_plane(0.5, n)
+        ratios.append(k / square_array_series(f, K_UNDERFILL, K_COPPER))
+    assert ratios[0] > ratios[1] > ratios[2] >= 1.0
+    assert ratios[2] - 1 < 0.0025
+
+
+@pytest.mark.parametrize("d_over_p", [r for r in SWEEP_D_OVER_P if r <= 0.75])
+def test_solver_agrees_with_square_array_series(d_over_p):
+    # Sweep points with copper fraction at most 0.45 (d/p up to 0.75). From the
+    # refinement measurements above, the solver at 40 voxels per pitch lies
+    # 0.02 to 0.80 % above the series here, and the series to f^12 agrees with
+    # the 640-per-pitch solver to 0.1 %. So allow up to 1.0 % above and at most
+    # 0.1 % below (the series' own measured uncertainty, since the grid error is
+    # upward).
+    k, f = in_plane_and_fraction(d_over_p)
+    assert f <= 0.45
+    ratio = k / square_array_series(f, K_UNDERFILL, K_COPPER)
+    assert 1 - 0.001 <= ratio <= 1 + 0.010

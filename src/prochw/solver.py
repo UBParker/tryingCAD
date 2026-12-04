@@ -188,54 +188,86 @@ def hashin_shtrikman_2d(
     return lower, upper
 
 
-# Lattice sum S2 = sum over (m, n) != (0, 0) of 1 / (m + i n)^4 for the square
-# lattice, as printed in Godin 2012 below eq. (76): "3.15121, correct to five
-# decimal places" (see square_array_series for the full citation). A direct sum
-# over |m|, |n| <= 1500 gives 3.1512119, which agrees.
+# Square-lattice sums printed in Godin 2012 below eq. (76), "correct to five
+# decimal places" (full citation in square_array_series):
+#   S2 = sum over (m, n) != (0, 0) of 1 / (m + i n)^4 = 3.15121
+#   S4 = sum over (m, n) != (0, 0) of 1 / (m + i n)^8 = 4.25577
+# Direct sums over |m|, |n| <= 1500 give 3.1512119 and 4.2557730, which agree.
 SQUARE_LATTICE_S2 = 3.15121
+SQUARE_LATTICE_S4 = 4.25577
+SQUARE_ARRAY_SERIES_MAX_ORDER = 12
 
 
-def square_array_series(fraction: float, k_matrix: float, k_cylinder: float) -> float:
+def _square_array_coefficients(a: float) -> list[float]:
+    """Coefficients c_0 .. c_12 of k / k_matrix = sum c_n f^n, Godin 2012 eq. (76)."""
+    s2, s4 = SQUARE_LATTICE_S2, SQUARE_LATTICE_S4
+    p4 = math.pi**4
+    p8 = math.pi**8
+    return [
+        1.0,
+        2 * a,
+        2 * a**2,
+        2 * a**3,
+        2 * a**4,
+        2 * (a**5 + 3 * a**3 * s2**2 / p4),
+        2 * (a**6 + 6 * a**4 * s2**2 / p4),
+        2 * (a**7 + 9 * a**5 * s2**2 / p4),
+        2 * (a**8 + 12 * a**6 * s2**2 / p4),
+        2 * (a**9 + (9 * a**5 * s2**4 + 15 * p4 * a**7 * s2**2 + 7 * a**3 * s4**2) / p8),
+        2 * (a**10 + (27 * a**6 * s2**4 + 18 * p4 * a**8 * s2**2 + 14 * a**4 * s4**2) / p8),
+        2 * (a**11 + (54 * a**7 * s2**4 + 21 * p4 * a**9 * s2**2 + 21 * a**5 * s4**2) / p8),
+        2 * (a**12 + (90 * a**8 * s2**4 + 24 * p4 * a**10 * s2**2 + 28 * a**6 * s4**2) / p8),
+    ]
+
+
+def square_array_series(
+    fraction: float, k_matrix: float, k_cylinder: float, order: int = 12
+) -> float:
     """In-plane effective conductivity of a square array of circular cylinders.
 
-    Classical series in the cylinder area fraction f, truncated after the f^5
-    term (error O(f^6)):
+    Classical series in the cylinder area fraction f, truncated after the f^order
+    term (error O(f^(order + 1))); the default and maximum order is 12, the last
+    term printed in the source:
 
         k / k_matrix = 1 + 2 a f + 2 a^2 f^2 + 2 a^3 f^3 + 2 a^4 f^4
-                       + 2 (a^5 + 3 a^3 S2^2 / pi^4) f^5
+            + 2 (a^5 + 3 a^3 S2^2 / pi^4) f^5 + 2 (a^6 + 6 a^4 S2^2 / pi^4) f^6
+            + 2 (a^7 + 9 a^5 S2^2 / pi^4) f^7 + 2 (a^8 + 12 a^6 S2^2 / pi^4) f^8
+            + 2 (a^9 + (9 a^5 S2^4 + 15 pi^4 a^7 S2^2 + 7 a^3 S4^2) / pi^8) f^9
+            + 2 (a^10 + (27 a^6 S2^4 + 18 pi^4 a^8 S2^2 + 14 a^4 S4^2) / pi^8) f^10
+            + 2 (a^11 + (54 a^7 S2^4 + 21 pi^4 a^9 S2^2 + 21 a^5 S4^2) / pi^8) f^11
+            + 2 (a^12 + (90 a^8 S2^4 + 24 pi^4 a^10 S2^2 + 28 a^6 S4^2) / pi^8) f^12
 
     with a = (k_cylinder - k_matrix) / (k_cylinder + k_matrix), f = pi r^2 / l^2
-    for cylinders of radius r on a square lattice of period l, and the lattice sum
-    S2 = 3.15121 (``SQUARE_LATTICE_S2``). Through f^4 this equals the expansion of
+    for cylinders of radius r on a square lattice of period l, and the lattice
+    sums S2 = 3.15121 and S4 = 4.25577. Through f^4 this equals the expansion of
     the 2D Hashin-Shtrikman lower bound k_matrix (1 + a f) / (1 - a f); the
     lattice term 6 a^3 S2^2 / pi^4 f^5 is the first difference.
 
-    Unreliable at high fraction: the higher-order terms grow as the cylinders
-    approach touching at f = pi / 4. The paper prints terms through f^12; they are
-    left out here. For copper in underfill (a close to 1) the omitted terms are
-    about 0.05 % of the result at f = 0.24, 0.8 % at f = 0.385 and 4 % at
-    f = 0.51, and above about f = 0.23 the truncated sum falls below the
-    Hashin-Shtrikman lower bound, which the exact value cannot do.
+    Where it can be trusted, from this project's measurements for copper in
+    underfill (a = 0.9975), comparing order 12 with the solver refined to 640
+    voxels per pitch: the two agree within 0.1 % up to f = 0.45 and within 0.2 %
+    at f = 0.51; at f = 0.57 the solver is 0.7 % above the series and at
+    f = 0.64 3.1 % above, still falling slowly with refinement, so the omitted
+    terms matter there. The terms grow as the cylinders approach touching at
+    f = pi / 4. Truncating early costs more: order 5 drops 0.05 % at f = 0.24,
+    0.8 % at f = 0.385 and 4 % at f = 0.51, and above f = 0.236 the order-5 sum
+    falls below the Hashin-Shtrikman lower bound, which the exact value cannot do.
 
     Source: Y. A. Godin 2012, "The effective conductivity of a periodic lattice of
     circular inclusions", J. Math. Phys. 53, 063703, doi:10.1063/1.4726213
     (journal reference confirmed on Crossref). Read in the arXiv version,
     https://arxiv.org/abs/1201.1419 (v2), section V.A "Square lattice": eq. (76)
     on PDF page 14, with a defined below eq. (21) and again below eq. (71), f
-    defined on page 13 below Fig. 2, and S2 given below eq. (76). Peer-reviewed
-    journal paper; equations read in the arXiv preprint.
+    defined on page 13 below Fig. 2, and S2 and S4 given below eq. (76). Godin
+    cites Rayleigh 1892 (Phil. Mag. 34, 481) as the first treatment of the square
+    array; that paper was not opened here. Peer-reviewed journal paper; equations
+    read in the arXiv preprint.
     """
+    if not 0 <= order <= SQUARE_ARRAY_SERIES_MAX_ORDER:
+        raise ValueError(f"order must be in [0, {SQUARE_ARRAY_SERIES_MAX_ORDER}]")
     a = (k_cylinder - k_matrix) / (k_cylinder + k_matrix)
-    f = fraction
-    s2 = SQUARE_LATTICE_S2
-    return k_matrix * (
-        1.0
-        + 2 * a * f
-        + 2 * a**2 * f**2
-        + 2 * a**3 * f**3
-        + 2 * a**4 * f**4
-        + 2 * (a**5 + 3 * a**3 * s2**2 / math.pi**4) * f**5
-    )
+    c = _square_array_coefficients(a)
+    return k_matrix * sum(c[n] * fraction**n for n in range(order + 1))
 
 
 def effective_tensor_for(
