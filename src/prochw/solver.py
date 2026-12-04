@@ -441,8 +441,8 @@ def square_array_series(
 
     Where it can be trusted, from this project's measurements for copper in
     underfill (a = 0.9975), comparing order 12 with the solver refined to 640
-    voxels per pitch: the two agree within 0.1 % up to f = 0.45 and within 0.2 %
-    at f = 0.51; at f = 0.57 the solver is 0.7 % above the series and at
+    voxels per pitch: the two agree within 0.1 % up to f = 0.45 and to about
+    0.2 % at f = 0.50; at f = 0.57 the solver is 0.7 % above the series and at
     f = 0.64 3.1 % above, still falling slowly with refinement, so the omitted
     terms matter there. The terms grow as the cylinders approach touching at
     f = pi / 4. Truncating early costs more: order 5 drops 0.05 % at f = 0.24,
