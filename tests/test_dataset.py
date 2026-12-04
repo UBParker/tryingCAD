@@ -67,9 +67,10 @@ def test_forced_failure_is_recorded_and_batch_continues():
 
 
 def test_unresolvable_pad_fails_per_sample():
-    # The unaligned capped sampler draws pads of 1 to 2 um; at 6 voxels per pitch
-    # a voxel is 2.5 um or more, so voxelize_layer raises for every sample.
-    records = make_records([0, 1], N, "capped_unaligned")
+    # Seeds 0 and 1 draw pads of 1.80 and 1.51 um. At 4 voxels per pitch the
+    # first voxel centre sits about 2.2 um up, so no voxel centre lies in either
+    # pad and voxelize_layer raises.
+    records = make_records([0, 1], 4, "capped_unaligned")
     assert [r["status"] for r in records] == ["error", "error"]
     assert records[0]["error_class"] == "ValueError"
 
@@ -129,7 +130,8 @@ def test_dead_input_detects_scale_and_diameter():
 
 
 def test_checker_flags_corrupted_rows():
-    records = make_records([0, 1, 2], N, "plain")
+    # 10 voxels per pitch: the coarsest grid with a measured HS allowance.
+    records = make_records([0, 1, 2], 10, "plain")
     assert validity_violations(records) == []
     assert find_duplicates(records) == {"parameter_duplicates": [], "reused_seeds": []}
     bad = [dict(r) for r in records]
