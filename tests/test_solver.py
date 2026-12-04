@@ -175,13 +175,34 @@ def in_plane_and_fraction(d_over_p):
 
 @pytest.mark.parametrize("d_over_p", SWEEP_D_OVER_P)
 def test_bump_layer_in_plane_within_hs_2d(d_over_p):
-    # No allowance below the lower bound: the measured net discretisation error
-    # is upward, and at 40 voxels per pitch the smallest k_xy / lower over the
-    # sweep is 1.0002 (d/p = 0.2).
+    # The bounds constrain the exact continuum conductivity of the voxel
+    # geometry, not the finite-volume answer, which may fall below the lower
+    # bound by its field discretisation error. Solving every distinct circle
+    # mask with diameter below the pitch, the smallest k_xy / lower is 0.99960
+    # at 40 voxels per pitch (a 2x2-voxel pillar), 0.99354 at 10 and 0.99551 at
+    # 12 (see test_known_case_below_hs_lower_bound). So allow 0.1 % below. Over
+    # the sweep points themselves the smallest ratio is 1.0002 (d/p = 0.2).
     k, f = in_plane_and_fraction(d_over_p)
     lo, hi = hashin_shtrikman_2d(f, K_UNDERFILL, K_COPPER)
-    assert k >= lo
+    assert k >= lo * (1 - 1e-3)
     assert k <= hi
+
+
+def test_known_case_below_hs_lower_bound():
+    # A documented below-bound result, not a bug to fix: at 10 voxels per pitch
+    # and d/p = 0.15 the pillar is a 2x2-voxel square (f = 0.04) and the solver
+    # gives 0.99354 of the lower bound. A square pillar on a square lattice has
+    # an isotropic in-plane tensor, so the exact answer for this geometry lies
+    # at or above the bound; the shortfall is the field discretisation error of
+    # a pillar two voxels wide.
+    p, n = 20.0, 10
+    labels = voxelize_bump_layer(p, 0.15 * p, p / n, 1, 1, n)
+    assert int(labels.sum()) == 4
+    f = float(labels.mean())
+    k = effective_conductivity(labels, {0: K_UNDERFILL, 1: K_COPPER}, axis=0, voxel_size=p / n)
+    lo, _ = hashin_shtrikman_2d(f, K_UNDERFILL, K_COPPER)
+    assert k / lo == pytest.approx(0.99354, abs=1e-5)
+    assert k < lo
 
 
 @pytest.mark.parametrize("d_over_p", [0.2, 0.3])
