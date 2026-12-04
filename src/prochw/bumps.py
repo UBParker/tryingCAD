@@ -1,7 +1,8 @@
 """Micro-bump layer generator.
 
-A patch is a rectangular block of underfill with a square grid of cylindrical
-bumps running through its full thickness. Model units are micrometres. The
+A patch is a rectangular block of underfill with a square grid of bumps running
+through its full thickness. Each bump is a circular cylinder by default, or a
+right prism with a regular-polygon cross-section when ``sides`` is given. Model units are micrometres. The
 patch spans x in [0, cols * pitch], y in [0, rows * pitch], z in [0, height],
 and each bump sits at the centre of its pitch cell.
 
@@ -11,10 +12,11 @@ Every sampling range below cites its source; see docs/sources.md.
 from __future__ import annotations
 
 import math
+import numbers
 from dataclasses import dataclass
 
 import numpy as np
-from build123d import Box, Compound, Cylinder, Part, Pos
+from build123d import Box, Compound, Cylinder, Part, Pos, RegularPolygon, extrude
 
 # Pitch range, 15 to 20 um.
 # Source: Vinci (getvinci.ai), research page on thermal and warpage analysis of
@@ -57,13 +59,26 @@ COLS_RANGE = (4, 8)
 
 @dataclass(frozen=True)
 class BumpLayerParams:
-    """Geometry of one bump-layer patch. Lengths in micrometres."""
+    """Geometry of one bump-layer patch. Lengths in micrometres.
+
+    ``sides`` selects the bump cross-section. ``None`` (the default) gives a
+    circle of diameter ``diameter_um``. An integer n >= 3 gives a regular n-gon
+    whose circumscribed circle has diameter ``diameter_um``, so for even n that
+    is the corner-to-corner width; the flat-to-flat width is
+    ``diameter_um * cos(pi / n)``. Orientation: one side faces +x, which puts
+    the corners at angles (2k + 1) pi / n from the +x axis, k = 0 .. n - 1. For
+    n divisible by 4 (the square, the octagon) the flats are then parallel to
+    both x and y and no corner lies on an axis. The polygon lies inside its
+    circumscribed circle, so ``diameter_um < pitch_um`` still keeps neighbours
+    apart.
+    """
 
     pitch_um: float
     diameter_um: float
     height_um: float
     rows: int
     cols: int
+    sides: int | None = None
 
     def __post_init__(self) -> None:
         for name in ("pitch_um", "diameter_um", "height_um"):
@@ -79,6 +94,12 @@ class BumpLayerParams:
             value = getattr(self, name)
             if int(value) != value or value < 1:
                 raise ValueError(f"{name} must be an integer of at least 1, got {value}")
+        if self.sides is not None and (
+            isinstance(self.sides, bool)
+            or not isinstance(self.sides, numbers.Integral)
+            or self.sides < 3
+        ):
+            raise ValueError(f"sides must be None or an integer of at least 3, got {self.sides!r}")
 
 
 @dataclass(frozen=True)
@@ -115,12 +136,56 @@ def bump_centres(params: BumpLayerParams) -> list[tuple[float, float]]:
     ]
 
 
+def polygon_rotation_deg(sides: int) -> float:
+    """Angle of the first corner from +x, in degrees: 180 / n puts a side facing +x."""
+    return 180.0 / sides
+
+
+def in_cross_section(
+    dx: np.ndarray, dy: np.ndarray, diameter_um: float, sides: int | None = None
+) -> np.ndarray:
+    """True where (dx, dy), measured from a bump centre, lies in its cross-section.
+
+    Points on the boundary count as inside. For a polygon the test is against
+    its n sides: the outward normal of side k points at angle 2 pi k / n (side 0
+    faces +x, matching ``polygon_rotation_deg``), and a point is inside when its
+    projection on every normal is at most the apothem R cos(pi / n).
+    """
+    r = diameter_um / 2
+    if sides is None:
+        return dx**2 + dy**2 <= r**2
+    apothem = r * math.cos(math.pi / sides)
+    inside = np.ones(np.broadcast(dx, dy).shape, dtype=bool)
+    for k in range(sides):
+        t = 2 * math.pi * k / sides
+        inside &= dx * math.cos(t) + dy * math.sin(t) <= apothem
+    return inside
+
+
+def _bump_solid(params: BumpLayerParams) -> Part:
+    """One bump centred on the z axis, from z = 0 to z = height."""
+    h, radius = params.height_um, params.diameter_um / 2
+    if params.sides is None:
+        return Pos(0, 0, h / 2) * Cylinder(radius, h)
+    # build123d 0.13: radius is the circumradius (major_radius=True), corner 0
+    # sits at angle `rotation` degrees, and align=None keeps the circumcentre at
+    # the origin.
+    section = RegularPolygon(
+        radius, params.sides, rotation=polygon_rotation_deg(params.sides), align=None
+    )
+    return extrude(section, amount=h)
+
+
 def generate_bump_layer(params: BumpLayerParams) -> BumpLayer:
     """Build the bump compound and the underfill block with the bumps cut out."""
     p, h = params.pitch_um, params.height_um
-    radius = params.diameter_um / 2
-    cylinders = [Pos(x, y, h / 2) * Cylinder(radius, h) for x, y in bump_centres(params)]
-    bumps = Compound(cylinders)
+    if params.sides is None:
+        radius = params.diameter_um / 2
+        solids = [Pos(x, y, h / 2) * Cylinder(radius, h) for x, y in bump_centres(params)]
+    else:
+        bump = _bump_solid(params)
+        solids = [Pos(x, y, 0) * bump for x, y in bump_centres(params)]
+    bumps = Compound(solids)
     bumps.label = "bumps"
     width, depth = params.cols * p, params.rows * p
     block = Pos(width / 2, depth / 2, h / 2) * Box(width, depth, h)
@@ -130,5 +195,14 @@ def generate_bump_layer(params: BumpLayerParams) -> BumpLayer:
 
 
 def bump_volume_fraction(params: BumpLayerParams) -> float:
-    """Closed-form bump volume over patch volume: one disc per pitch cell."""
-    return math.pi * params.diameter_um**2 / 4 / params.pitch_um**2
+    """Closed-form bump volume over patch volume: one cross-section per pitch cell.
+
+    Circle: pi d^2 / 4. Regular n-gon of circumradius R = d / 2: n isosceles
+    triangles with apex angle 2 pi / n at the centre, each of area
+    (1/2) R^2 sin(2 pi / n), so (n / 2) R^2 sin(2 pi / n); 2 sqrt(2) R^2 for the
+    octagon. Divided by pitch squared.
+    """
+    if params.sides is None:
+        return math.pi * params.diameter_um**2 / 4 / params.pitch_um**2
+    n, r = params.sides, params.diameter_um / 2
+    return n / 2 * r**2 * math.sin(2 * math.pi / n) / params.pitch_um**2

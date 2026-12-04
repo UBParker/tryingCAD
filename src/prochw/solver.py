@@ -15,7 +15,7 @@ import numpy as np
 import scipy.sparse as sp
 import scipy.sparse.linalg as spla
 
-from prochw.bumps import BumpLayerParams
+from prochw.bumps import BumpLayerParams, in_cross_section
 
 DIRECT_MAX_UNKNOWNS = 40_000
 
@@ -47,12 +47,22 @@ def voxelize_bump_layer(
     rows: int,
     cols: int,
     n_per_pitch: int,
+    sides: int | None = None,
 ) -> np.ndarray:
-    """Labels (x, y, z): 0 underfill, 1 bump. One full-height cylinder per cell."""
+    """Labels (x, y, z): 0 underfill, 1 bump. One full-height pillar per cell.
+
+    A voxel is bump when its centre lies inside the pillar cross-section: a
+    circle of diameter ``diameter_um`` for ``sides=None``, otherwise the regular
+    polygon of ``BumpLayerParams`` with the same size and orientation as the CAD
+    solid (``prochw.bumps.in_cross_section``).
+    """
     h = pitch_um / n_per_pitch
     nz = max(1, int(round(height_um / h)))
     c = (np.arange(n_per_pitch) + 0.5) * h - pitch_um / 2  # voxel centres in a cell
-    inside = (c[:, None] ** 2 + c[None, :] ** 2) <= (diameter_um / 2) ** 2
+    if sides is None:
+        inside = (c[:, None] ** 2 + c[None, :] ** 2) <= (diameter_um / 2) ** 2
+    else:
+        inside = in_cross_section(c[:, None], c[None, :], diameter_um, sides)
     plane = np.tile(inside, (cols, rows)).astype(np.int8)  # x spans cols, y spans rows
     return np.repeat(plane[:, :, None], nz, axis=2)
 
@@ -290,6 +300,7 @@ def effective_tensor_for(
         params.rows,
         params.cols,
         n_per_pitch,
+        sides=params.sides,
     )
     voxel_size = params.pitch_um / n_per_pitch
     return tuple(  # type: ignore[return-value]
