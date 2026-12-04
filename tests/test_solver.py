@@ -11,6 +11,7 @@ from prochw.solver import (
     hashin_shtrikman_2d,
     parallel_bound,
     series_bound,
+    square_array_series,
     voxelize_bump_layer,
 )
 
@@ -180,3 +181,37 @@ def test_bump_layer_in_plane_near_hs_lower_at_low_fraction(d_over_p):
     k, f = in_plane_and_fraction(d_over_p)
     lo, _ = hashin_shtrikman_2d(f, K_UNDERFILL, K_COPPER)
     assert abs(k / lo - 1) < 0.03
+
+
+# Square-array series (Godin 2012, eq. (76)), truncated after f^5.
+
+
+def test_square_array_series_at_zero_fraction():
+    for k_m, k_c in [(K_UNDERFILL, K_COPPER), (1.0, 3.0), (2.0, 0.5)]:
+        assert square_array_series(0.0, k_m, k_c) == pytest.approx(k_m, rel=1e-15)
+
+
+def test_square_array_series_equal_conductivities():
+    # a = 0, so every term after the 1 vanishes.
+    for f in (0.0, 0.1, 0.3, 0.5, 0.7):
+        assert square_array_series(f, 3.7, 3.7) == pytest.approx(3.7, rel=1e-15)
+
+
+@pytest.mark.parametrize(
+    "k_m, k_c, f", [(K_UNDERFILL, K_COPPER, 0.01), (1.0, 3.0, 0.02), (1.0, 3.0, 0.01)]
+)
+def test_square_array_series_matches_hs_lower_through_f4(k_m, k_c, f):
+    # The 2D lower bound for circular inclusions is k_m (1 + a f) / (1 - a f)
+    # = k_m (1 + 2 a f + 2 a^2 f^2 + ...), which shares the series' terms through
+    # f^4. So series - lower = k_m [6 a^3 S2^2 / pi^4 f^5 - 2 a^6 f^6 / (1 - a f)],
+    # and halving f divides the difference by 32 (1 - r f) / (1 - r f / 2) with
+    # r = a^3 pi^4 / (3 S2^2), about 3.3 for copper in underfill. At f = 0.01
+    # that ratio is about 31.5, 1.6 % below 32; the 3 % tolerance covers this
+    # next-order correction with margin and fails if the f^5 coefficient or any
+    # lower-order term is wrong (an error in the f^4 term would give a ratio of 16).
+    def diff(x):
+        return square_array_series(x, k_m, k_c) - hashin_shtrikman_2d(x, k_m, k_c)[0]
+
+    ratio = diff(f) / diff(f / 2)
+    assert abs(ratio / 32 - 1) < 0.03
+    assert diff(f) > 0

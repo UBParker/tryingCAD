@@ -8,6 +8,7 @@ other four faces are insulated.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping, Sequence
 
 import numpy as np
@@ -185,6 +186,56 @@ def hashin_shtrikman_2d(
     lower = mean - num / (d * k1 + (k2 - k1) * f1)
     upper = mean - num / (d * k2 + (k1 - k2) * f2)
     return lower, upper
+
+
+# Lattice sum S2 = sum over (m, n) != (0, 0) of 1 / (m + i n)^4 for the square
+# lattice, as printed in Godin 2012 below eq. (76): "3.15121, correct to five
+# decimal places" (see square_array_series for the full citation). A direct sum
+# over |m|, |n| <= 1500 gives 3.1512119, which agrees.
+SQUARE_LATTICE_S2 = 3.15121
+
+
+def square_array_series(fraction: float, k_matrix: float, k_cylinder: float) -> float:
+    """In-plane effective conductivity of a square array of circular cylinders.
+
+    Classical series in the cylinder area fraction f, truncated after the f^5
+    term (error O(f^6)):
+
+        k / k_matrix = 1 + 2 a f + 2 a^2 f^2 + 2 a^3 f^3 + 2 a^4 f^4
+                       + 2 (a^5 + 3 a^3 S2^2 / pi^4) f^5
+
+    with a = (k_cylinder - k_matrix) / (k_cylinder + k_matrix), f = pi r^2 / l^2
+    for cylinders of radius r on a square lattice of period l, and the lattice sum
+    S2 = 3.15121 (``SQUARE_LATTICE_S2``). Through f^4 this equals the expansion of
+    the 2D Hashin-Shtrikman lower bound k_matrix (1 + a f) / (1 - a f); the
+    lattice term 6 a^3 S2^2 / pi^4 f^5 is the first difference.
+
+    Unreliable at high fraction: the higher-order terms grow as the cylinders
+    approach touching at f = pi / 4. The paper prints terms through f^12; they are
+    left out here. For copper in underfill (a close to 1) the omitted terms are
+    about 0.05 % of the result at f = 0.24, 0.8 % at f = 0.385 and 4 % at
+    f = 0.51, and above about f = 0.23 the truncated sum falls below the
+    Hashin-Shtrikman lower bound, which the exact value cannot do.
+
+    Source: Y. A. Godin 2012, "The effective conductivity of a periodic lattice of
+    circular inclusions", J. Math. Phys. 53, 063703, doi:10.1063/1.4726213
+    (journal reference confirmed on Crossref). Read in the arXiv version,
+    https://arxiv.org/abs/1201.1419 (v2), section V.A "Square lattice": eq. (76)
+    on PDF page 14, with a defined below eq. (21) and again below eq. (71), f
+    defined on page 13 below Fig. 2, and S2 given below eq. (76). Peer-reviewed
+    journal paper; equations read in the arXiv preprint.
+    """
+    a = (k_cylinder - k_matrix) / (k_cylinder + k_matrix)
+    f = fraction
+    s2 = SQUARE_LATTICE_S2
+    return k_matrix * (
+        1.0
+        + 2 * a * f
+        + 2 * a**2 * f**2
+        + 2 * a**3 * f**3
+        + 2 * a**4 * f**4
+        + 2 * (a**5 + 3 * a**3 * s2**2 / math.pi**4) * f**5
+    )
 
 
 def effective_tensor_for(
