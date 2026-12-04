@@ -58,6 +58,10 @@ def solve(diameter: float, sides: int | None, n: int, with_kz: bool):
     return f, kx, kz
 
 
+def _kz(k: float) -> str:
+    return f"{'-':>8}" if math.isnan(k) else f"{k:8.2f}"
+
+
 def main(n: int) -> None:
     with_kz = n <= 40
     print(f"pitch {PITCH:.0f} um, {n} voxels per pitch, octagon = {SIDES} sides; k in W/(m K)")
@@ -83,7 +87,7 @@ def main(n: int) -> None:
         ser_o = square_array_series(fo, K_UNDERFILL, K_COPPER)
         print(
             f"{target:5.2f} {dc / PITCH:8.4f} {do / PITCH:8.4f} {fc:8.4f} {fo:8.4f} "
-            f"{kzc:8.2f} {kzo:8.2f} {kxc:7.4f} {kxo:7.4f} "
+            f"{_kz(kzc)} {_kz(kzo)} {kxc:7.4f} {kxo:7.4f} "
             f"{kxc / hc:8.4f} {kxo / ho:8.4f} {kxo / kxc:10.4f} "
             f"{(kxo / ho) / (kxc / hc):14.4f} {kxc / ser_c:9.4f} {kxo / ser_o:9.4f}"
         )
