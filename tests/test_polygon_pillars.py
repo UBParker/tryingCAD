@@ -72,11 +72,20 @@ def test_circle_results_unchanged():
     h = p.height_um
     cylinders = [Pos(x, y, h / 2) * Cylinder(p.diameter_um / 2, h) for x, y in bump_centres(p)]
     assert layer.bumps.volume == pytest.approx(sum(c.volume for c in cylinders), rel=1e-12)
-    a = voxelize_bump_layer(20.0, 11.0, 21.0, 2, 3, 16)
-    b = voxelize_bump_layer(20.0, 11.0, 21.0, 2, 3, 16, sides=None)
-    assert np.array_equal(a, b)
-    assert effective_tensor_for(p, 8, K_COPPER, K_UNDERFILL) == effective_tensor_for(
-        dataclasses.replace(p), 8, K_COPPER, K_UNDERFILL
+    # The circle mask written out independently of the package code.
+    n = 8
+    vox = p.pitch_um / n
+    c = (np.arange(n) + 0.5) * vox - p.pitch_um / 2
+    cell = c[:, None] ** 2 + c[None, :] ** 2 <= (p.diameter_um / 2) ** 2
+    nz = int(round(p.height_um / vox))
+    expected = np.repeat(np.tile(cell, (p.cols, p.rows))[:, :, None], nz, axis=2)
+    a = voxelize_bump_layer(p.pitch_um, p.diameter_um, p.height_um, p.rows, p.cols, n)
+    b = voxelize_bump_layer(p.pitch_um, p.diameter_um, p.height_um, p.rows, p.cols, n, sides=None)
+    assert np.array_equal(a, expected)
+    assert np.array_equal(b, expected)
+    k = {0: K_UNDERFILL, 1: K_COPPER}
+    assert effective_tensor_for(p, n, K_COPPER, K_UNDERFILL) == tuple(
+        effective_conductivity(expected.astype(np.int8), k, ax, vox) for ax in range(3)
     )
 
 
