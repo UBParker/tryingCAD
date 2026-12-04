@@ -1,6 +1,7 @@
 """Render generated bump-layer patches to PNG, headless.
 
-Writes docs/img/gallery.png (seeds 0 to 11) and docs/img/closeup.png (seed 0).
+Writes docs/img/gallery.png (seeds 0 to 11), docs/img/closeup.png (seed 0) and
+docs/img/octagon.png (seed 0 with octagonal pillars, sides=8).
 Run: uv run python scripts/render_gallery.py
 
 The solids are tessellated from the build123d model and drawn with matplotlib's
@@ -15,6 +16,8 @@ composites correctly.
 from __future__ import annotations
 
 from pathlib import Path
+
+import dataclasses
 
 import matplotlib
 
@@ -74,11 +77,20 @@ def draw_patch(
     tol = params.diameter_um / 80
     z = 0  # explicit zorder, increasing in draw order
 
-    # Planar faces of the underfill, split by which way they face. The hole walls
-    # are skipped: they coincide with the bump sides, which are opaque.
+    # Outer faces of the underfill block, split by which way they face. The hole
+    # walls are skipped: they coincide with the bump sides, which are opaque.
+    # Round holes have cylindrical walls; polygonal holes have planar walls, which
+    # are recognised by not lying on the block's outer planes.
+    def on_block_boundary(face) -> bool:
+        c = face.center()
+        return any(
+            abs(v - b) < 1e-6 for v, bounds in ((c.X, (0, w)), (c.Y, (0, d)), (c.Z, (0, h)))
+            for b in bounds
+        )
+
     back_faces, front_faces = [], []
     for face in layer.underfill.faces():
-        if face.geom_type != GeomType.PLANE:
+        if face.geom_type != GeomType.PLANE or not on_block_boundary(face):
             continue
         n = np.array(tuple(face.normal_at()))
         tris = triangles(face, tol)
@@ -151,8 +163,12 @@ def draw_patch(
 
 
 def label(params) -> str:
+    if params.sides is None:
+        size = f"diameter {params.diameter_um:.1f} µm"
+    else:
+        size = f"{params.sides} sides, corner to corner {params.diameter_um:.1f} µm"
     return (
-        f"pitch {params.pitch_um:.1f} µm, diameter {params.diameter_um:.1f} µm\n"
+        f"pitch {params.pitch_um:.1f} µm, {size}\n"
         f"height {params.height_um:.1f} µm, square {params.rows} × {params.cols}"
     )
 
@@ -176,8 +192,8 @@ def render_gallery(path: Path) -> None:
     plt.close(fig)
 
 
-def render_closeup(path: Path, seed: int = 0) -> None:
-    params = sample_params(seed)
+def render_closeup(path: Path, seed: int = 0, sides: int | None = None) -> None:
+    params = dataclasses.replace(sample_params(seed), sides=sides)
     fig = plt.figure(figsize=(20, 12.5), dpi=100, facecolor="white")
     ax = fig.add_axes((0.0, 0.0, 1.0, 0.92), projection="3d",
                       computed_zorder=False, facecolor="white")
@@ -192,7 +208,8 @@ def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     render_gallery(OUT / "gallery.png")
     render_closeup(OUT / "closeup.png")
-    print(f"wrote {OUT / 'gallery.png'} and {OUT / 'closeup.png'}")
+    render_closeup(OUT / "octagon.png", sides=8)
+    print(f"wrote {OUT / 'gallery.png'}, {OUT / 'closeup.png'} and {OUT / 'octagon.png'}")
 
 
 if __name__ == "__main__":
