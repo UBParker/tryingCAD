@@ -54,7 +54,7 @@ SILICON = 2
 
 def _voxel_count(length_um: float, voxel_um: float, name: str) -> int:
     n = length_um / voxel_um
-    m = int(round(n))
+    m = round(n)
     if abs(n - m) > 1e-6 or m < 0:
         raise ValueError(
             f"{name} = {length_um} um is not a whole number of voxels of {voxel_um} um"
