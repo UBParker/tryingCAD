@@ -101,8 +101,9 @@ def test_derived_quantities_follow_their_definitions():
 def test_large_silicon_conductivity_approaches_homogenized():
     # As k_si grows the silicon faces of the layer become isothermal, which is
     # exactly the homogenized model's assumption, so the excess resistance
-    # vanishes. It falls roughly as 1 / k_si; at k_si = 1e6 W/(m K) the ratio
-    # is within 1e-4 of one (measured 1.000013 on this grid).
+    # vanishes. It falls as 1 / k_si (r_excess * k_si is 15.6, 16.4, 16.6, 16.6,
+    # 16.6 um at k_si = 1e2 .. 1e6 W/(m K) on this grid), and at k_si = 1e6 the
+    # ratio is within 1e-4 of one (measured 1 + 7.9e-5).
     excess = []
     for k_si in (1e2, 1e3, 1e4, 1e5, 1e6):
         res = stack_resistance(PITCH, 11.0, 20.0, 10.0, 16, k_silicon=k_si)
