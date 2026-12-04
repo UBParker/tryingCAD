@@ -2,7 +2,10 @@
 
 A patch is a rectangular block of underfill with a square grid of bumps running
 through its full thickness. Each bump is a circular cylinder by default, or a
-right prism with a regular-polygon cross-section when ``sides`` is given. Model units are micrometres. The
+right prism with a regular-polygon cross-section when ``sides`` is given. By
+default a bump is one copper pillar; with ``cap_height_um`` or
+``pad_thickness_um`` set it becomes a stack of coaxial segments along z (pad,
+pillar, solder cap, pad; see ``bump_segments``). Model units are micrometres. The
 patch spans x in [0, cols * pitch], y in [0, rows * pitch], z in [0, height],
 and each bump sits at the centre of its pitch cell.
 
@@ -13,7 +16,7 @@ from __future__ import annotations
 
 import math
 import numbers
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 from build123d import Box, Compound, Cylinder, Part, Pos, RegularPolygon, extrude
@@ -56,6 +59,50 @@ HEIGHT_TO_PITCH_RANGE = (1.0, 1.1)
 ROWS_RANGE = (4, 8)
 COLS_RANGE = (4, 8)
 
+# Ranges used only by sample_capped_params; sample_params does not draw them.
+#
+# Solder cap thickness as a fraction of the layer height, 0.1 to 0.4.
+# Upper end: Hsiao, Trigg and Chai 2015, "Failure Mechanism for Fine Pitch
+# Microbump in Cu/Sn/Cu System During Current Stressing", IEEE Trans. Compon.
+# Packag. Manuf. Technol. 5(3), 314 to 319, doi:10.1109/TCPMT.2015.2398416. At
+# 40 um pitch ("664 bumps on a pitch of 40 um"), "Cu pillar (diameter 20 um)",
+# pillar thickness 20 um ("The thickness of Cu pillar decreased from 20um to
+# 7um" after current stressing), and "Before assembly the tin layer on top of
+# the Cu pillar was about 12 um thick": a cap of 12 / 32 = 0.375 of the
+# as-plated stack. Their cap is pure Sn, not SnAg. Read in the author manuscript on the A*STAR open access repository,
+# https://oar.a-star.edu.sg/storage/v/vdqy837gm2/failure-mechanism-for-fine-pitch-micro-bump-in-cusncu-system-during-current-stressing.pdf
+# (journal reference confirmed on Crossref). Source type: peer-reviewed journal
+# paper, read as the author manuscript.
+# Lower end, 0.1: illustrative, no source. Bonding squeezes the cap and turns
+# part of it into intermetallic, so the bonded cap is thinner than as plated.
+CAP_TO_HEIGHT_RANGE = (0.1, 0.4)
+# Pad diameter as a multiple of the pillar diameter, 1.0 to 1.3, capped at 0.95
+# of the pitch, and pad thickness 1 to 2 um. Illustrative, no source.
+PAD_TO_DIAMETER_RANGE = (1.0, 1.3)
+PAD_MAX_TO_PITCH = 0.95
+PAD_THICKNESS_RANGE_UM = (1.0, 2.0)
+
+# Integer material labels, shared by the CAD groups and the voxel grids. 0 and 1
+# keep the meaning they had before segments existed (underfill, bump copper).
+UNDERFILL = 0
+COPPER = 1
+SOLDER = 2
+MATERIAL_NAMES = {UNDERFILL: "underfill", COPPER: "copper", SOLDER: "solder"}
+
+
+@dataclass(frozen=True)
+class Segment:
+    """One coaxial piece of a bump: a prism of one material from z0_um to z1_um.
+
+    ``diameter_um`` is the circle diameter, or the circumdiameter for a polygon
+    bump, with the cross-section shape of ``BumpLayerParams.sides``.
+    """
+
+    material: int
+    diameter_um: float
+    z0_um: float
+    z1_um: float
+
 
 @dataclass(frozen=True)
 class BumpLayerParams:
@@ -82,6 +129,14 @@ class BumpLayerParams:
     and the same for 1x1 and 2x5 patches; for n = 6 they do not depend on the
     patch but kx / ky = 0.984; for n = 3, kx is 0.85354 for a 1x1 patch and
     0.84590 for 2x5, and kx / ky = 0.970.
+
+    Each bump is a stack of coaxial segments along z, listed bottom to top by
+    ``bump_segments``: an optional copper pad of thickness ``pad_thickness_um``
+    and diameter ``pad_diameter_um`` (the pillar diameter when ``None``), the
+    copper pillar, an optional solder cap of height ``cap_height_um`` with the
+    pillar's cross-section, and an optional copper pad equal to the bottom one.
+    The pillar fills whatever height is left. With the defaults (no cap, no
+    pads) the bump is one full-height copper pillar, as before segments existed.
     """
 
     pitch_um: float
@@ -90,6 +145,9 @@ class BumpLayerParams:
     rows: int
     cols: int
     sides: int | None = None
+    cap_height_um: float = 0.0
+    pad_diameter_um: float | None = None
+    pad_thickness_um: float = 0.0
 
     def __post_init__(self) -> None:
         for name in ("pitch_um", "diameter_um", "height_um"):
@@ -115,15 +173,43 @@ class BumpLayerParams:
             or self.sides < 3
         ):
             raise ValueError(f"sides must be None or an integer of at least 3, got {self.sides!r}")
+        self._check_stack()
+
+    def _check_stack(self) -> None:
+        """Validate the cap and pad parameters; the pillar must keep a positive height."""
+        for name in ("cap_height_um", "pad_thickness_um"):
+            value = getattr(self, name)
+            if not value >= 0:
+                raise ValueError(f"{name} must be zero or positive, got {value}")
+        if self.pad_diameter_um is not None:
+            if self.pad_thickness_um == 0:
+                raise ValueError("pad_diameter_um is set but pad_thickness_um is 0: no pad to size")
+            if not 0 < self.pad_diameter_um < self.pitch_um:
+                raise ValueError(
+                    f"pad_diameter_um ({self.pad_diameter_um}) must be positive and smaller "
+                    f"than pitch_um ({self.pitch_um}) or neighbouring pads touch"
+                )
+        pillar = self.height_um - self.cap_height_um - 2 * self.pad_thickness_um
+        if not pillar > 0:
+            raise ValueError(
+                f"cap_height_um + 2 * pad_thickness_um must be less than height_um, "
+                f"leaving the pillar {pillar} um"
+            )
 
 
 @dataclass(frozen=True)
 class BumpLayer:
-    """The generated solids and the parameters that made them."""
+    """The generated solids and the parameters that made them.
+
+    ``bumps`` holds every segment solid of every bump. ``materials`` groups the
+    same solids by material name ("copper", "solder" when there is a cap) plus
+    "underfill", each with its build123d ``label`` set to that name.
+    """
 
     bumps: Compound
     underfill: Part
     params: BumpLayerParams
+    materials: dict = field(default_factory=dict)
 
 
 def _round_in_ratio(value: float, pitch: float, ratio_range: tuple[float, float]) -> float:
@@ -157,6 +243,52 @@ def sample_params(seed: int) -> BumpLayerParams:
         rows=rows,
         cols=cols,
     )
+
+
+def sample_capped_params(seed: int) -> BumpLayerParams:
+    """``sample_params(seed)`` with a solder cap and two copper pads added.
+
+    The pitch, diameter, height and grid are exactly those of
+    ``sample_params(seed)``; the cap and pads come from a separate random
+    stream, so adding this function changes no existing draw. Ranges:
+    ``CAP_TO_HEIGHT_RANGE`` (upper end sourced, lower end illustrative),
+    ``PAD_TO_DIAMETER_RANGE`` and ``PAD_THICKNESS_RANGE_UM`` (illustrative, no
+    source).
+    """
+    base = sample_params(seed)
+    rng = np.random.default_rng([seed, 1])
+    cap = base.height_um * float(rng.uniform(*CAP_TO_HEIGHT_RANGE))
+    pad_d = base.diameter_um * float(rng.uniform(*PAD_TO_DIAMETER_RANGE))
+    pad_d = min(pad_d, PAD_MAX_TO_PITCH * base.pitch_um)
+    pad_t = float(rng.uniform(*PAD_THICKNESS_RANGE_UM))
+    return replace(
+        base,
+        cap_height_um=round(cap, 2),
+        pad_diameter_um=round(pad_d, 2),
+        pad_thickness_um=round(pad_t, 2),
+    )
+
+
+def bump_segments(params: BumpLayerParams) -> tuple[Segment, ...]:
+    """The segments of one bump, bottom to top, between z = 0 and z = height.
+
+    Bottom pad (if ``pad_thickness_um > 0``), copper pillar, solder cap (if
+    ``cap_height_um > 0``), top pad. Adjacent segments share their boundary
+    z exactly, so the stack tiles [0, height] with no gap or overlap.
+    """
+    h, t, cap = params.height_um, params.pad_thickness_um, params.cap_height_um
+    d = params.diameter_um
+    pad_d = d if params.pad_diameter_um is None else params.pad_diameter_um
+    top_of_pillar = h - t - cap
+    segments = []
+    if t > 0:
+        segments.append(Segment(COPPER, pad_d, 0.0, t))
+    segments.append(Segment(COPPER, d, float(t), top_of_pillar))
+    if cap > 0:
+        segments.append(Segment(SOLDER, d, top_of_pillar, h - t))
+    if t > 0:
+        segments.append(Segment(COPPER, pad_d, h - t, h))
+    return tuple(segments)
 
 
 def bump_centres(params: BumpLayerParams) -> list[tuple[float, float]]:
@@ -235,22 +367,59 @@ def _bump_solid(params: BumpLayerParams) -> Part:
     return extrude(section, amount=h)
 
 
-def generate_bump_layer(params: BumpLayerParams) -> BumpLayer:
-    """Build the bump compound and the underfill block with the bumps cut out."""
-    p, h = params.pitch_um, params.height_um
+def _segment_solids(params: BumpLayerParams, segment: Segment) -> list[Part]:
+    """One solid per bump for ``segment``, each placed at its bump centre."""
+    z0, z1 = segment.z0_um, segment.z1_um
     if params.sides is None:
+        radius = segment.diameter_um / 2
+        return [
+            Pos(x, y, (z0 + z1) / 2) * Cylinder(radius, z1 - z0) for x, y in bump_centres(params)
+        ]
+    # build123d 0.13: see _bump_solid for the polygon conventions.
+    section = RegularPolygon(
+        segment.diameter_um / 2,
+        params.sides,
+        rotation=polygon_rotation_deg(params.sides),
+        align=None,
+    )
+    piece = extrude(section, amount=z1 - z0)
+    return [Pos(x, y, z0) * piece for x, y in bump_centres(params)]
+
+
+def generate_bump_layer(params: BumpLayerParams) -> BumpLayer:
+    """Build the bump solids, grouped by material, and the underfill with them cut out.
+
+    Every segment of every bump (``bump_segments``) is its own solid. The
+    underfill is the block minus all of them, so the material volumes add up to
+    the block. With no cap and no pads there is one solid per bump, built
+    exactly as before segments existed.
+    """
+    p, h = params.pitch_um, params.height_um
+    segments = bump_segments(params)
+    if len(segments) == 1 and params.sides is None:
         radius = params.diameter_um / 2
-        solids = [Pos(x, y, h / 2) * Cylinder(radius, h) for x, y in bump_centres(params)]
-    else:
+        by_segment = [[Pos(x, y, h / 2) * Cylinder(radius, h) for x, y in bump_centres(params)]]
+    elif len(segments) == 1:
         bump = _bump_solid(params)
-        solids = [Pos(x, y, 0) * bump for x, y in bump_centres(params)]
+        by_segment = [[Pos(x, y, 0) * bump for x, y in bump_centres(params)]]
+    else:
+        by_segment = [_segment_solids(params, s) for s in segments]
+    solids = [s for group in by_segment for s in group]
     bumps = Compound(solids)
     bumps.label = "bumps"
     width, depth = params.cols * p, params.rows * p
     block = Pos(width / 2, depth / 2, h / 2) * Box(width, depth, h)
     underfill = block - bumps
     underfill.label = "underfill"
-    return BumpLayer(bumps=bumps, underfill=underfill, params=params)
+    materials = {}
+    for label in sorted({s.material for s in segments}):
+        group = Compound(
+            [s for seg, g in zip(segments, by_segment) if seg.material == label for s in g]
+        )
+        group.label = MATERIAL_NAMES[label]
+        materials[MATERIAL_NAMES[label]] = group
+    materials["underfill"] = underfill
+    return BumpLayer(bumps=bumps, underfill=underfill, params=params, materials=materials)
 
 
 def bump_volume_fraction(params: BumpLayerParams) -> float:
