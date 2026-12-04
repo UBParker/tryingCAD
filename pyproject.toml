@@ -11,6 +11,7 @@ dependencies = [
     "build123d>=0.13.0",
     "matplotlib>=3.11.2",
     "numpy>=2.5.5",
+    "scipy>=1.18.1",
 ]
 
 [build-system]

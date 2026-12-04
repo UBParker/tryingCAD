@@ -1,0 +1,115 @@
+"""Steady heat conduction on a voxel grid: effective conductivity of a bump layer.
+
+Finite volume, one unknown per voxel centre. Faces between voxels use the
+harmonic mean of the two conductivities. The two faces normal to the chosen
+axis are held at T = 1 and T = 0 (Dirichlet, half-cell conductance); the
+other four faces are insulated.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+
+import numpy as np
+import scipy.sparse as sp
+import scipy.sparse.linalg as spla
+
+DIRECT_MAX_UNKNOWNS = 40_000
+
+# Material conductivities in W/(m K); see docs/materials.md.
+K_COPPER = 401.0  # Engineering ToolBox, pure copper at 0 C [reference website]
+K_UNDERFILL = 0.5  # illustrative, no source
+
+
+def voxelize_bump_layer(
+    pitch_um: float,
+    diameter_um: float,
+    height_um: float,
+    rows: int,
+    cols: int,
+    n_per_pitch: int,
+) -> np.ndarray:
+    """Labels (x, y, z): 0 underfill, 1 bump. One full-height cylinder per cell."""
+    h = pitch_um / n_per_pitch
+    nz = max(1, int(round(height_um / h)))
+    c = (np.arange(n_per_pitch) + 0.5) * h - pitch_um / 2  # voxel centres in a cell
+    inside = (c[:, None] ** 2 + c[None, :] ** 2) <= (diameter_um / 2) ** 2
+    plane = np.tile(inside, (cols, rows)).astype(np.int8)  # x spans cols, y spans rows
+    return np.repeat(plane[:, :, None], nz, axis=2)
+
+
+def effective_conductivity(
+    labels: np.ndarray,
+    k_by_label: Mapping[int, float],
+    axis: int,
+    voxel_size: float = 1.0,
+) -> float:
+    labels = np.asarray(labels)
+    lut = np.zeros(int(labels.max()) + 1)
+    for lab, kv in k_by_label.items():
+        if lab < lut.size:
+            lut[lab] = kv
+    k = lut[labels].astype(float)
+    shape = k.shape
+    n = k.size
+    idx = np.arange(n).reshape(shape)
+    h = voxel_size
+    # Conductance between neighbours: k_harm * A / h = k_harm * h.
+    rows, cols, vals = [], [], []
+    diag = np.zeros(n)
+    for d in range(3):
+        a = [slice(None)] * 3
+        b = [slice(None)] * 3
+        a[d] = slice(0, -1)
+        b[d] = slice(1, None)
+        ka, kb = k[tuple(a)], k[tuple(b)]
+        g = (2 * ka * kb / (ka + kb) * h).ravel()
+        ia, ib = idx[tuple(a)].ravel(), idx[tuple(b)].ravel()
+        rows += [ia, ib]
+        cols += [ib, ia]
+        vals += [-g, -g]
+        np.add.at(diag, ia, g)
+        np.add.at(diag, ib, g)
+    # Dirichlet faces: half-cell conductance k * A / (h/2) = 2 k h.
+    lo = [slice(None)] * 3
+    hi = [slice(None)] * 3
+    lo[axis] = 0
+    hi[axis] = -1
+    g_lo = (2 * k[tuple(lo)] * h).ravel()
+    g_hi = (2 * k[tuple(hi)] * h).ravel()
+    i_lo, i_hi = idx[tuple(lo)].ravel(), idx[tuple(hi)].ravel()
+    np.add.at(diag, i_lo, g_lo)
+    np.add.at(diag, i_hi, g_hi)
+    rhs = np.zeros(n)
+    np.add.at(rhs, i_lo, g_lo * 1.0)  # T = 1 at the low face, T = 0 at the high face
+    rows.append(np.arange(n))
+    cols.append(np.arange(n))
+    vals.append(diag)
+    A = sp.csr_matrix(
+        (np.concatenate(vals), (np.concatenate(rows), np.concatenate(cols))), shape=(n, n)
+    )
+    if n <= DIRECT_MAX_UNKNOWNS:
+        T = spla.spsolve(A.tocsc(), rhs)
+    else:
+        M = sp.diags(1.0 / diag)
+        T, info = spla.cg(A, rhs, M=M, rtol=1e-11, maxiter=20_000)
+        if info != 0:
+            raise RuntimeError(f"CG did not converge (info={info})")
+    q = float(np.sum(g_lo * (1.0 - T[i_lo])))
+    length = shape[axis] * h
+    area = n / shape[axis] * h * h
+    return q * length / (area * 1.0)
+
+
+def effective_tensor(
+    labels: np.ndarray, k_by_label: Mapping[int, float]
+) -> tuple[float, float, float]:
+    return tuple(effective_conductivity(labels, k_by_label, ax) for ax in range(3))  # type: ignore[return-value]
+
+
+def series_bound(fractions: Sequence[float], ks: Sequence[float]) -> float:
+    return 1.0 / sum(f / kv for f, kv in zip(fractions, ks))
+
+
+def parallel_bound(fractions: Sequence[float], ks: Sequence[float]) -> float:
+    return sum(f * kv for f, kv in zip(fractions, ks))
