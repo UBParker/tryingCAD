@@ -12,7 +12,7 @@ Needs [uv](https://docs.astral.sh/uv/) and Python 3.12. Times are from one run o
 
 ```sh
 uv sync
-uv run pytest -q                                  # 273 tests, about 45 s
+uv run pytest -q                                  # 273 tests, about 10 s (45 s on a cold first run)
 uv run python scripts/stack_vs_homogenized.py     # resolved stack against homogenized layer, about 20 s
 uv run python scripts/sweep.py                    # kz and kx against copper fraction, about 40 s
 uv run python scripts/cap_effect.py               # solder cap effect, a few seconds
