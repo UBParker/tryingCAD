@@ -42,7 +42,7 @@ def test_circle_vertices_trace_the_circle():
 
 
 @pytest.mark.parametrize("sides", [None, 4, 6, 8])
-@pytest.mark.parametrize("fraction", [0.05, 0.25, 0.5])
+@pytest.mark.parametrize("fraction", [0.05, 0.25, 0.45])
 def test_diameter_for_fraction_inverts_bump_volume_fraction(fraction, sides):
     pitch = 20.0
     d = diameter_for_fraction(fraction, pitch, sides)
