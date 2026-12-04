@@ -1,9 +1,11 @@
 import math
 
+import numpy as np
 import pytest
 
 from prochw.bumps import (
     BumpLayerParams,
+    bump_centres,
     bump_volume_fraction,
     generate_bump_layer,
     sample_params,
@@ -67,8 +69,23 @@ def test_different_seeds_differ():
         dict(diameter_um=25.0),
         dict(rows=0),
         dict(cols=0),
+        dict(rows=4.0),
+        dict(cols=6.0),
+        dict(rows=True),
+        dict(cols=2.5),
+        dict(pitch_um=math.inf),
+        dict(pitch_um=math.inf, diameter_um=math.inf),
+        dict(pitch_um=math.nan),
+        dict(diameter_um=math.nan),
+        dict(height_um=math.inf),
+        dict(height_um=math.nan),
     ],
 )
 def test_invalid_params_raise(overrides):
     with pytest.raises(ValueError):
         _params(**overrides)
+
+
+def test_numpy_integer_rows_and_cols_accepted():
+    p = _params(rows=np.int64(3), cols=np.int32(2))
+    assert len(bump_centres(p)) == 6

@@ -83,8 +83,8 @@ class BumpLayerParams:
     def __post_init__(self) -> None:
         for name in ("pitch_um", "diameter_um", "height_um"):
             value = getattr(self, name)
-            if not value > 0:
-                raise ValueError(f"{name} must be positive, got {value}")
+            if not (value > 0 and math.isfinite(value)):
+                raise ValueError(f"{name} must be positive and finite, got {value}")
         if not self.diameter_um < self.pitch_um:
             raise ValueError(
                 f"diameter_um ({self.diameter_um}) must be smaller than "
@@ -92,8 +92,12 @@ class BumpLayerParams:
             )
         for name in ("rows", "cols"):
             value = getattr(self, name)
-            if int(value) != value or value < 1:
-                raise ValueError(f"{name} must be an integer of at least 1, got {value}")
+            if (
+                isinstance(value, bool)
+                or not isinstance(value, numbers.Integral)
+                or value < 1
+            ):
+                raise ValueError(f"{name} must be an integer of at least 1, got {value!r}")
         if self.sides is not None and (
             isinstance(self.sides, bool)
             or not isinstance(self.sides, numbers.Integral)
