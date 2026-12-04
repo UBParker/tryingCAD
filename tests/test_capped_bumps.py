@@ -250,6 +250,11 @@ def test_voxel_labels_match_point_in_solid(sides):
 # Physics: heat along z through pillar and cap of the same cross-section.
 
 
+def kz_of(p, n):
+    labels = voxelize_layer(p, n)
+    return effective_conductivity(labels, DEFAULT_K_BY_LABEL, axis=2, voxel_size=p.pitch_um / n)
+
+
 def closed_form_estimates(f, a_cu, a_s, k_cu, k_s, k_uf):
     columns = f / (a_cu / k_cu + a_s / k_s) + (1 - f) * k_uf
     planes = 1 / (a_cu / (f * k_cu + (1 - f) * k_uf) + a_s / (f * k_s + (1 - f) * k_uf))
@@ -261,7 +266,7 @@ def test_kz_between_columns_and_planes(cap):
     p = _params(cap_height_um=cap)
     n = 20
     labels = voxelize_layer(p, n)
-    kx, ky, kz = effective_tensor_for(p, n)
+    kz = kz_of(p, n)
     f = float(np.mean(labels[:, :, 0] == COPPER))
     a_s = float(np.mean(labels[10, 10, :] == SOLDER))
     columns, planes = closed_form_estimates(f, 1 - a_s, a_s, K_COPPER, K_SOLDER, K_UNDERFILL)
@@ -284,7 +289,7 @@ def test_estimates_are_bounds_with_pads_and_contrast():
 def test_estimates_reduce_to_parallel_for_full_height_pillars():
     p = _params()
     labels = voxelize_layer(p, 20)
-    kz = effective_tensor_for(p, 20)[2]
+    kz = kz_of(p, 20)
     assert insulated_columns_estimate(labels, DEFAULT_K_BY_LABEL) == pytest.approx(kz, rel=1e-9)
     assert isothermal_planes_estimate(labels, DEFAULT_K_BY_LABEL) == pytest.approx(kz, rel=1e-9)
 
@@ -325,18 +330,15 @@ def test_kz_rises_with_height_at_fixed_cap_thickness():
     # longer copper pillar on the same cap, so the copper share of the series
     # path grows and kz rises toward the full-height copper value.
     n = 20
-    kz = [
-        effective_tensor_for(_params(height_um=h, cap_height_um=4.0), n)[2]
-        for h in (12.0, 20.0, 30.0)
-    ]
-    full = effective_tensor_for(_params(height_um=30.0), n)[2]
+    kz = [kz_of(_params(height_um=h, cap_height_um=4.0), n) for h in (12.0, 20.0, 30.0)]
+    full = kz_of(_params(height_um=30.0), n)
     assert kz[0] < kz[1] < kz[2] < full
     assert kz[2] / kz[0] > 1.2
 
 
 def test_kz_without_cap_does_not_depend_on_height():
     n = 20
-    kz = [effective_tensor_for(_params(height_um=h), n)[2] for h in (12.0, 20.0, 30.0)]
+    kz = [kz_of(_params(height_um=h), n) for h in (12.0, 20.0, 30.0)]
     assert kz[0] == pytest.approx(kz[1], rel=1e-9)
     assert kz[1] == pytest.approx(kz[2], rel=1e-9)
 
