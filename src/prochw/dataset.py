@@ -95,8 +95,8 @@ DEFAULT_VOXELS_PER_PITCH = 40
 DISCRETISATION_ERROR = {
     "plain": {"kx": {"median": 0.0041, "max": 0.0192},
               "kz": {"median": 0.0028, "max": 0.0430}},
-    "capped": {"kx": {"median": 0.0020, "max": 0.0153},
-               "kz": {"median": 0.0035, "max": 0.0423}},
+    "capped": {"kx": {"median": 0.0017, "max": 0.0160},
+               "kz": {"median": 0.0035, "max": 0.0427}},
 }
 
 # The 2D Hashin-Shtrikman lower bound may be undercut on coarse grids. The
