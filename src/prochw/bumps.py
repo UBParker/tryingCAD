@@ -115,6 +115,21 @@ class BumpLayer:
     params: BumpLayerParams
 
 
+def _round_in_ratio(value: float, pitch: float, ratio_range: tuple[float, float]) -> float:
+    """Round ``value`` to 0.01 um, then step it by 0.01 um until value / pitch is in range.
+
+    Rounding alone can move the ratio just outside the cited range (diameter /
+    pitch reached 0.6004); a value already inside is returned as plain rounding.
+    """
+    lo, hi = ratio_range
+    v = round(value, 2)
+    while v / pitch > hi:
+        v = round(v - 0.01, 2)
+    while v / pitch < lo:
+        v = round(v + 0.01, 2)
+    return v
+
+
 def sample_params(seed: int) -> BumpLayerParams:
     """Draw one parameter set from the cited ranges, reproducibly from ``seed``."""
     rng = np.random.default_rng(seed)
@@ -123,10 +138,11 @@ def sample_params(seed: int) -> BumpLayerParams:
     height = pitch * float(rng.uniform(*HEIGHT_TO_PITCH_RANGE))
     rows = int(rng.integers(ROWS_RANGE[0], ROWS_RANGE[1] + 1))
     cols = int(rng.integers(COLS_RANGE[0], COLS_RANGE[1] + 1))
+    pitch_r = round(pitch, 2)
     return BumpLayerParams(
-        pitch_um=round(pitch, 2),
-        diameter_um=round(diameter, 2),
-        height_um=round(height, 2),
+        pitch_um=pitch_r,
+        diameter_um=_round_in_ratio(diameter, pitch_r, DIAMETER_TO_PITCH_RANGE),
+        height_um=_round_in_ratio(height, pitch_r, HEIGHT_TO_PITCH_RANGE),
         rows=rows,
         cols=cols,
     )
