@@ -234,3 +234,50 @@ def test_octagon_in_plane_symmetric_and_within_hs_2d(d_over_p):
     assert kx == pytest.approx(ky, rel=1e-6)
     lo, hi = hashin_shtrikman_2d(f, K_UNDERFILL, K_COPPER)
     assert lo <= kx <= hi
+
+
+# Which polygons give a layer property. The patch has insulated side walls and
+# fixed-temperature ends, which stand in for an infinite periodic array only
+# when the pillar is mirror-symmetric about both cell axes (n even here), and
+# kx = ky needs the full symmetry of the square cell (n divisible by 4). This
+# pins the measured behaviour so the limitation stays recorded.
+
+
+def kx_ky_over_patches(sides, d_over_p=0.8, n=N_PER_PITCH):
+    p = 20.0
+    out = []
+    for rows, cols in [(1, 1), (2, 5)]:
+        labels = voxelize_bump_layer(p, d_over_p * p, p / n, rows, cols, n, sides=sides)
+        k = {0: K_UNDERFILL, 1: K_COPPER}
+        out.append(
+            (effective_conductivity(labels, k, axis=0), effective_conductivity(labels, k, axis=1))
+        )
+    return out
+
+
+def test_triangle_depends_on_patch_and_is_anisotropic():
+    # Odd n: not mirror-symmetric about the y axis, so kx changes with the patch
+    # (measured 0.85354 for 1x1 and 0.84590 for 2x5 at d/p = 0.8, 40 voxels per
+    # pitch) and kx != ky (kx / ky = 0.970 for 1x1). Neither is a property of
+    # the periodic layer.
+    (kx11, ky11), (kx25, _) = kx_ky_over_patches(3)
+    assert kx11 == pytest.approx(0.85354, rel=1e-4)
+    assert kx25 == pytest.approx(0.84590, rel=1e-4)
+    assert kx11 / ky11 == pytest.approx(0.9703, abs=1e-3)
+
+
+def test_hexagon_is_patch_independent_but_anisotropic():
+    # n = 6: mirror-symmetric about both axes, so the patch does not matter, but
+    # without 90 degree symmetry kx != ky (kx / ky = 0.984 at d/p = 0.8).
+    (kx11, ky11), (kx25, ky25) = kx_ky_over_patches(6)
+    assert kx25 == pytest.approx(kx11, rel=1e-8)
+    assert ky25 == pytest.approx(ky11, rel=1e-8)
+    assert kx11 / ky11 == pytest.approx(0.9842, abs=1e-3)
+
+
+@pytest.mark.parametrize("sides", [4, 8, 12])
+def test_sides_divisible_by_4_patch_independent_and_isotropic(sides):
+    (kx11, ky11), (kx25, ky25) = kx_ky_over_patches(sides)
+    assert kx25 == pytest.approx(kx11, rel=1e-8)
+    assert ky25 == pytest.approx(ky11, rel=1e-8)
+    assert kx11 == pytest.approx(ky11, rel=1e-8)

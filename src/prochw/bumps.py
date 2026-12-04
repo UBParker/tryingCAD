@@ -71,6 +71,17 @@ class BumpLayerParams:
     both x and y and no corner lies on an axis. The polygon lies inside its
     circumscribed circle, so ``diameter_um < pitch_um`` still keeps neighbours
     apart.
+
+    Any n >= 3 builds, but not every n gives a property of the periodic layer.
+    The solver's insulated side walls and fixed-temperature ends stand in for an
+    infinite square array only when the pillar is mirror-symmetric about both
+    cell axes, which in this orientation means even n, and kx = ky (so that the
+    2D Hashin-Shtrikman bounds apply) needs the full symmetry of the square
+    cell, n divisible by 4. Measured at d/p = 0.8 and 40 voxels per pitch
+    (tests/test_polygon_pillars.py): for n = 4, 8 and 12, kx and ky are equal
+    and the same for 1x1 and 2x5 patches; for n = 6 they do not depend on the
+    patch but kx / ky = 0.984; for n = 3, kx is 0.85354 for a 1x1 patch and
+    0.84590 for 2x5, and kx / ky = 0.970.
     """
 
     pitch_um: float
