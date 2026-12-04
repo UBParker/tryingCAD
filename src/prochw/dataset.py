@@ -83,13 +83,17 @@ ALIGN_VOXELS_PER_PITCH = 20
 # change from this resolution to twice it is DISCRETISATION_ERROR below.
 DEFAULT_VOXELS_PER_PITCH = 40
 
-# Measured by scripts/dataset_resolution.py on sampled layers: the largest
-# relative change of each output from 40 to 80 voxels per pitch. The solver's
-# error is first order (README: the excess over the exact series roughly halves
-# with each doubling), so the error at 40 is about this change again.
+# Measured by scripts/dataset_resolution.py on seeds 0 to 4 of each sampler:
+# the relative change of each output from 40 to 80 voxels per pitch, median and
+# largest. The largest (seed 3) comes from the stair-stepped circle: its voxel
+# copper fraction differs from the closed form by a few percent, which moves kz
+# one for one; against the voxel fractions recorded in each row the error is
+# smaller (kz of full-height pillars equals the parallel mean exactly).
 DISCRETISATION_ERROR = {
-    "plain": {"kx": None, "kz": None},
-    "capped": {"kx": None, "kz": None},
+    "plain": {"kx": {"median": 0.0041, "max": 0.0192},
+              "kz": {"median": 0.0028, "max": 0.0430}},
+    "capped": {"kx": {"median": 0.0020, "max": 0.0153},
+               "kz": {"median": 0.0035, "max": 0.0423}},
 }
 
 # The 2D Hashin-Shtrikman lower bound may be undercut on coarse grids. The
