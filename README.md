@@ -17,7 +17,7 @@ uv run python scripts/stack_vs_homogenized.py     # resolved stack against homog
 uv run python scripts/sweep.py                    # kz and kx against copper fraction, about 40 s
 uv run python scripts/cap_effect.py               # solder cap effect, a few seconds
 uv run python scripts/compare_shapes.py           # circular against octagonal pillars, a few seconds
-uv run python scripts/convergence.py              # grid convergence up to 320 voxels per pitch, about 2 min
+uv run python scripts/convergence.py              # grid convergence up to 320 voxels per pitch, about 15 s
 uv run python scripts/render_gallery.py           # gallery and close-up images
 uv run python scripts/make_dataset.py --n 200 --out out/plain --plain   # or --capped; --step adds STEP files
 uv run python scripts/check_dataset.py out/plain                         # checks and figures for a dataset

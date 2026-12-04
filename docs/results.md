@@ -205,7 +205,7 @@ The scatter comes from two errors of opposite sign. Holding the 40-per-pitch sta
 
 The f^12 series is accurate to 0.03 % up to 44 % copper and then falls below the exact value: at the 640-per-pitch fractions it is 0.12 % low at f = 0.503, 0.61 % low at 0.567 and 2.9 % low at 0.636 (Table 5). That is why the solver at 640 voxels per pitch still sits 0.20 %, 0.71 % and 3.1 % above the series at those fractions while being within 0.08 %, 0.09 % and 0.13 % of the exact value.
 
-Run times, from the script's docstring: about 2 minutes for the default run and 6 to 14 minutes for `--max-n 640 --write`, where each of the 15 solves at 640 voxels per pitch has 410 000 unknowns.
+Run times on an idle laptop: about 15 s for the default run and about 70 s for `--max-n 640 --write`, where each of the 15 solves at 640 voxels per pitch has 410 000 unknowns.
 
 ## 6. Other pillar shapes
 

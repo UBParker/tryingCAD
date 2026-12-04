@@ -17,7 +17,7 @@ conductivity cannot decrease when any local conductivity increases.
 Material values are DEFAULT_K_BY_LABEL from prochw.solver, each cited there:
 underfill 0.5, copper 401, solder 57.26 W/(m K).
 
-Run: uv run python scripts/cap_effect.py   (about a minute)
+Run: uv run python scripts/cap_effect.py   (a few seconds)
 Writes docs/img/cap_effect.png.
 """
 

@@ -52,11 +52,11 @@ cylinders, both evaluated at the grid's own copper fraction:
   not opened (the publisher refused the download) and are not used.
 
 Run:
-    uv run python scripts/convergence.py                    # up to 320 per pitch, about 2 min
+    uv run python scripts/convergence.py                    # up to 320 per pitch, about 15 s
     uv run python scripts/convergence.py --max-n 80 --max-sub 2   # quick, about 5 s
     uv run python scripts/convergence.py --max-n 640 --write
         # full tables, writes docs/convergence.txt and docs/img/convergence.png,
-        # 6 to 14 min: each of the 15 solves at 640 per pitch (410 000 unknowns,
+        # about 70 s on an idle laptop, several minutes under load: each of the 15 solves at 640 per pitch (410 000 unknowns,
         # Jacobi-preconditioned CG) takes 15 to 55 s depending on machine load
 Timings go to stderr so the printed tables are reproducible.
 """
@@ -435,7 +435,7 @@ def plot(res: Results, path: Path) -> None:
 def main(argv=None) -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--max-n", type=int, default=320, choices=ALL_N,
-                    help="finest voxels per pitch in the refinement series (640 adds 4 to 12 min)")
+                    help="finest voxels per pitch in the refinement series (640 adds about a minute)")
     ap.add_argument("--max-sub", type=int, default=8, choices=ALL_SUB,
                     help="finest subdivision of the 40-per-pitch voxels")
     ap.add_argument("--write", action="store_true",
