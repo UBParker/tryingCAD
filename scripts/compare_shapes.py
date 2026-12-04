@@ -24,7 +24,7 @@ kz is solved on a full-height cell only up to 40 voxels per pitch.
 import math
 import sys
 
-from prochw.bumps import BumpLayerParams, bump_volume_fraction
+from prochw.bumps import BumpLayerParams, bump_volume_fraction, diameter_for_fraction
 from prochw.solver import (
     K_COPPER,
     K_UNDERFILL,
@@ -38,12 +38,6 @@ PITCH = 20.0
 SIDES = 8
 TARGET_FRACTIONS = (0.05, 0.15, 0.25, 0.35, 0.50)
 K = {0: K_UNDERFILL, 1: K_COPPER}
-
-
-def diameter_for_fraction(fraction: float, sides: int | None) -> float:
-    if sides is None:
-        return 2 * PITCH * math.sqrt(fraction / math.pi)
-    return 2 * PITCH * math.sqrt(2 * fraction / (sides * math.sin(2 * math.pi / sides)))
 
 
 def solve(diameter: float, sides: int | None, n: int, with_kz: bool):
@@ -72,8 +66,8 @@ def main(n: int) -> None:
         f"{'kx_c/ser':>9} {'kx_o/ser':>9}"
     )
     for target in TARGET_FRACTIONS:
-        dc = diameter_for_fraction(target, None)
-        do = diameter_for_fraction(target, SIDES)
+        dc = diameter_for_fraction(target, PITCH, None)
+        do = diameter_for_fraction(target, PITCH, SIDES)
         # The closed forms in the package must agree with the diameters chosen here.
         assert math.isclose(bump_volume_fraction(BumpLayerParams(PITCH, dc, PITCH, 1, 1)), target)
         assert math.isclose(
