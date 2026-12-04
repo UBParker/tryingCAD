@@ -1,4 +1,4 @@
-# proceduralHardwareCAD
+# tryingCAD
 
 This project generates micro-bump interconnect layers as parametric CAD solids in [build123d](https://build123d.readthedocs.io/en/latest/), each a square grid of copper cylinders running through a block of underfill, drawn reproducibly from a seed. It then voxelizes each layer and computes its effective thermal conductivity in three directions (kx, ky, kz) with a finite-volume steady conduction solver.
 
