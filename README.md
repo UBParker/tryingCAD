@@ -39,6 +39,36 @@ Full table printed by the script (conductivities in W/(m K); `f_exact` is the cl
  0.90   0.6362   0.6375   255.819    2.589      1.376   255.819     2.247    2.469         1.1525       1.0488
 ```
 
+## Other pillar shapes
+
+![Close-up of the patch from seed 0 with octagonal pillars](docs/img/octagon.png)
+
+Pillars can also be right prisms with a regular-polygon cross-section. `BumpLayerParams(..., sides=8)` gives octagons; `sides=None`, the default, keeps the circular pillars and every result above, and any integer of at least 3 gives that polygon. `diameter_um` is then the diameter of the circumscribed circle, which for an even number of sides is the corner-to-corner width; the flat-to-flat width is `diameter_um * cos(pi / n)` and the cross-section area is (n / 2) R² sin(2π / n) with R = `diameter_um / 2`. One side always faces +x, so the corners sit at angles (2k + 1)π / n from the x axis; for any n divisible by 4, the octagon and the square among them, the flats are parallel to x and y and no corner lies on an axis. The polygon lies inside its circumscribed circle, so the rule `diameter_um < pitch_um` still keeps neighbouring pillars apart. The CAD solid is a build123d `RegularPolygon` extruded to the pillar height, and the voxelizer marks a voxel as copper when its centre lies inside the same polygon. The image above is seed 0 with `sides=8`, rendered by `scripts/render_gallery.py`.
+
+`scripts/compare_shapes.py` puts circles and octagons at the same exact copper area fraction (0.05 to 0.50) and solves one pitch cell at 40 and at 320 voxels per pitch. `f_vox_c` and `f_vox_o` are the fractions in the voxel grid, `hs` the two-dimensional Hashin-Shtrikman lower bound at each shape's own voxel fraction, and `ser` the square-array series for circular cylinders at each shape's own voxel fraction, so `kx_c/ser` is the circle's grid error and `kx_o/ser` compares the octagon with the exact circle at the same fraction:
+
+```
+pitch 20 um, 40 voxels per pitch, octagon = 8 sides; k in W/(m K)
+    f d_circ/p  D_oct/p  f_vox_c  f_vox_o     kz_c     kz_o    kx_c    kx_o  kx_c/hs  kx_o/hs  kx_o/kx_c  (o/hs)/(c/hs)  kx_c/ser  kx_o/ser
+ 0.05   0.2523   0.2659   0.0500   0.0475    20.53    19.52  0.5535  0.5503   1.0018   1.0010     0.9942         0.9992    1.0018    1.0010
+ 0.15   0.4370   0.4606   0.1500   0.1650    60.58    66.58  0.6791  0.6993   1.0046   1.0032     1.0297         0.9986    1.0045    1.0031
+ 0.25   0.5642   0.5946   0.2450   0.2500    98.62   100.62  0.8265  0.8368   1.0037   1.0055     1.0125         1.0018    1.0032    1.0049
+ 0.35   0.6676   0.7035   0.3475   0.3525   139.67   141.68  1.0384  1.0532   1.0076   1.0105     1.0143         1.0028    1.0041    1.0066
+ 0.50   0.7979   0.8409   0.5075   0.5025   203.75   201.75  1.5829  1.6063   1.0378   1.0673     1.0148         1.0285    1.0100    1.0403
+
+pitch 20 um, 320 voxels per pitch, octagon = 8 sides; k in W/(m K)
+    f d_circ/p  D_oct/p  f_vox_c  f_vox_o     kz_c     kz_o    kx_c    kx_o  kx_c/hs  kx_o/hs  kx_o/kx_c  (o/hs)/(c/hs)  kx_c/ser  kx_o/ser
+ 0.05   0.2523   0.2659   0.0499   0.0495        -        -  0.5525  0.5525   1.0003   1.0010     1.0000         1.0007    1.0003    1.0010
+ 0.15   0.4370   0.4606   0.1500   0.1502        -        -  0.6763  0.6782   1.0005   1.0030     1.0029         1.0025    1.0005    1.0030
+ 0.25   0.5642   0.5946   0.2500   0.2507        -        -  0.8333  0.8383   1.0013   1.0058     1.0061         1.0046    1.0006    1.0052
+ 0.35   0.6676   0.7035   0.3501   0.3510        -        -  1.0414  1.0504   1.0047   1.0112     1.0086         1.0065    1.0010    1.0074
+ 0.50   0.7979   0.8409   0.4998   0.4980        -        -  1.5359  1.5433   1.0280   1.0379     1.0048         1.0096    1.0027    1.0128
+```
+
+Through the layer both shapes give the parallel bound, so kz depends on the copper fraction alone. In the plane, 40 voxels per pitch does not resolve a difference: the two shapes land on voxel fractions up to 1.5 points apart, which drives the raw ratio `kx_o/kx_c` (0.994 to 1.030), and after dividing each by the lower bound at its own fraction the octagon and circle differ by 0.3 % or less up to 35 % copper, inside the circle's own grid error of 0.2 to 0.5 % at these points. At 50 % copper the octagon's grid error at 40 voxels per pitch is itself about 2.7 % (`kx_o/ser` 1.040 there against 1.013 at 320). At 320 voxels per pitch, where the circle is within 0.3 % of the series, a small difference emerges: the octagon conducts better than the series value for circles at the same fraction, by 0.1 % at 5 % copper, 0.3 % at 15 %, 0.5 % at 25 %, 0.7 % at 35 % and 1.3 % at 50 %. Running the script at 640 voxels per pitch changes `kx_o/ser` by at most 0.0013 (at 50 % copper), so these figures are converged to about that level.
+
+The exact series check applies only to circular pillars. Octagons are checked against the CAD, the parallel bound, in-plane symmetry and the Hashin-Shtrikman bounds, which hold for any two-phase layer with an isotropic in-plane tensor; an octagon with flats along x and y has every symmetry of the square lattice, which makes the tensor isotropic by the same argument as for the circle (see [docs/sources.md](docs/sources.md)).
+
 ## How it is checked
 
 - Generator (`tests/test_bumps.py`): bump count is rows times columns, CAD volumes match the closed-form fraction, the same seed gives the same part, and invalid parameters raise.
@@ -47,6 +77,7 @@ Full table printed by the script (conductivities in W/(m K); `f_exact` is the cl
 - Solver against the two-dimensional Hashin-Shtrikman bounds (`tests/test_solver.py`): the bound function returns the phase conductivities at fractions 0 and 1, keeps lower at most upper and both between the series and parallel bounds, and matches a hand-computed value. At all 15 sweep diameters kx lies between the lower and upper bounds with no allowance, and within 3 % of the lower bound at low copper fraction.
 - Solver against the square-array series (`tests/test_solver.py`): the series returns the matrix value at zero fraction and for equal conductivities, and its difference from the lower bound scales as f^5. At d/p = 0.5 the ratio kx / series falls from 1.0040 to 1.0021 to 1.0011 at 40, 80 and 160 voxels per pitch. At 40 voxels per pitch every sweep point up to 45 % copper lies between 0.1 % below and 1.0 % above the series.
 - Grid error, measured by refining the circle from 40 to 640 voxels per pitch: at 40 voxels per pitch the solver lies above the series by 0.02 to 0.8 % up to 45 % copper and 1.0 % at 51 %, and the excess roughly halves with each doubling. Above about 50 % copper the series' omitted terms limit this comparison. Subdividing each voxel of a fixed 40-per-pitch grid instead isolates the solver's own field error, which has the opposite sign (0.3 % low at d/p = 0.2 to 1.07 % low at 0.7); the stair-stepped circle adds more than that back.
+- Polygon pillars (`tests/test_polygon_pillars.py`): `sides` of 2, 0, 2.5, 8.0 or `True` is rejected, and `sides=None` gives the circle's closed-form fraction and CAD volume, and the same voxel mask and tensor as a circle mask written out in the test. `scripts/sweep.py` reprints the table above unchanged and the existing images regenerate byte for byte. For 3, 4, 6 and 8 sides the CAD volume equals the closed form to 1e-9 relative and pillars plus underfill equal the block. The octagon's bounding box is `diameter_um * cos(pi / 8)` wide along both x and y, and for 3, 4, 5, 6 and 8 sides the solid's corners lie at angles (2k + 1)π / n on the circumscribed circle. The voxel fraction at 256 voxels per pitch is within 1 % of the CAD fraction. Orientation between CAD and voxels: every voxel centre between the inscribed and circumscribed circles (where a rotated polygon would differ) is classified the same by the voxelizer and by a point-in-solid query on the build123d prism, for 3, 6 and 8 sides, and the voxel mask's extent along x and y matches the solid's bounding box to one voxel; rotating either the CAD or the voxel polygon by π / n makes these tests fail. Physics for octagons: kz equals the parallel bound, kx equals ky to 1e-6, and at six diameters from 0.25 to 0.95 of the pitch kx lies between the two-dimensional Hashin-Shtrikman bounds with no allowance.
 - CAD joined to solver (`tests/test_layer_tensor.py`): for a sampled layer, `effective_tensor_for` gives kz equal to the parallel bound and kx equal to ky between the bounds, and the voxel bump fraction at 256 voxels per pitch is within 1 % of the fraction from the build123d solids.
 
 ## Run it
@@ -56,8 +87,9 @@ Needs [uv](https://docs.astral.sh/uv/) and Python 3.12.
 ```sh
 uv sync
 uv run pytest -q                            # tests, a few seconds
-uv run python scripts/render_gallery.py     # writes docs/img/gallery.png and docs/img/closeup.png
+uv run python scripts/render_gallery.py     # writes docs/img/gallery.png, closeup.png and octagon.png
 uv run python scripts/sweep.py              # prints the table above, writes docs/img/sweep.png, about 40 s
+uv run python scripts/compare_shapes.py     # circle against octagon table, a few seconds
 ```
 
 ## Sources
@@ -79,11 +111,11 @@ Every sampled range, material value and bound formula, from [docs/sources.md](do
 
 ## What this does not do
 
-- It covers one part family: a square grid of cylindrical bumps through a block of underfill.
+- It covers one part family: a square grid of cylindrical or regular-polygon prism bumps through a block of underfill.
 - It solves steady conduction only, with no transients, convection or radiation.
 - It does not model warpage or any mechanical behaviour.
 - It has no contact or interface resistance between bump and underfill or at the pad.
-- The solver works on cubic voxels, so curved bump walls are stair-stepped and the copper fraction differs slightly from the CAD.
+- The solver works on cubic voxels, so curved and diagonal bump walls are stair-stepped and the copper fraction differs slightly from the CAD.
 - Everything runs at laptop scale, on patches of a few to a few dozen bumps.
 - It has not been compared with any commercial or other tool.
 - The underfill conductivity of 0.5 W/(m K) is a representative value from vendor sources for flip chip underfill, not a measured value for a particular product or for micro-bump underfill.
