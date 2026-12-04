@@ -56,8 +56,8 @@ Run:
     uv run python scripts/convergence.py --max-n 80 --max-sub 2   # quick, about 5 s
     uv run python scripts/convergence.py --max-n 640 --write
         # full tables, writes docs/convergence.txt and docs/img/convergence.png,
-        # about 70 s on an idle laptop, several minutes under load: each of the 15 solves at 640 per pitch (410 000 unknowns,
-        # Jacobi-preconditioned CG) takes 15 to 55 s depending on machine load
+        # about 70 s on an idle laptop, several minutes under load: the 15
+        # solves at 640 per pitch have 410 000 unknowns each
 Timings go to stderr so the printed tables are reproducible.
 """
 
