@@ -11,7 +11,7 @@ it would need pyarrow or fastparquet, and the CSV holds every value exactly
 
 --plain uses sample_params (full-height copper pillars). --capped uses
 sample_capped_aligned_params (solder cap and copper pads, with height, cap and
-pad thickness on a pitch / 20 grid; see prochw.dataset). --sampler
+pad thickness on a pitch / 40 grid; see prochw.dataset). --sampler
 capped_unaligned uses sample_capped_params as drawn.
 """
 

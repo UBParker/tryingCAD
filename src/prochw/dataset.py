@@ -76,8 +76,11 @@ from prochw.solver import (
 )
 
 # Layer height, cap and pad thickness of the aligned sampler are whole multiples
-# of pitch / 20. A pad of 1 to 2 um is then 1 to 3 such units.
-ALIGN_VOXELS_PER_PITCH = 20
+# of pitch / 40, so the dataset must be solved at 40, 80, ... voxels per pitch.
+# A pad of 1 to 2 um is then 2 to 5 such units, the height 40 to 44 and the cap
+# 4 to 17. A pitch / 20 grid was tried first: it left the height 3 levels and
+# the pad 3 levels (1 to 3 units), too coarse to train on.
+ALIGN_VOXELS_PER_PITCH = 40
 
 # Default resolution of the dataset. A discretisation choice; the measured
 # change from this resolution to twice it is DISCRETISATION_ERROR below.
@@ -133,11 +136,11 @@ def align_to_grid(params: BumpLayerParams, units_per_pitch: int) -> BumpLayerPar
 
 
 def sample_capped_aligned_params(seed: int) -> BumpLayerParams:
-    """``sample_capped_params(seed)`` with z lengths on the pitch / 20 grid (``align_to_grid``).
+    """``sample_capped_params(seed)`` with z lengths on the pitch / 40 grid (``align_to_grid``).
 
-    The move is at most half a unit, 0.375 to 0.5 um; a pad drawn at 1 um on a
-    15 um pitch becomes 0.75 um, slightly outside the illustrative 1 to 2 um
-    range. The recorded parameters are the moved ones, which are what is solved.
+    The move is at most half a unit, 0.19 to 0.25 um, so a pad can land up to
+    that far outside the illustrative 1 to 2 um range. The recorded parameters
+    are the moved ones, which are what is solved.
     """
     return align_to_grid(sample_capped_params(seed), ALIGN_VOXELS_PER_PITCH)
 

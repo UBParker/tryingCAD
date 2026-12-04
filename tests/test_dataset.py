@@ -16,6 +16,7 @@ from prochw.dataset import (
     sample_capped_aligned_params,
     solve_cell,
     write_csv,
+    z_aligned,
 )
 from prochw.dataset_checks import distinct_geometries, find_duplicates, validity_violations
 
@@ -103,13 +104,17 @@ def test_manifest_counts_match_table(tmp_path):
 
 
 def test_aligned_sampler_puts_every_boundary_on_a_voxel_face():
+    odd = 0
     for seed in range(5):
         p = sample_capped_aligned_params(seed)
-        v = p.pitch_um / 20
+        v = p.pitch_um / 40
         for length in (p.height_um, p.cap_height_um, p.pad_thickness_um):
             assert length / v == pytest.approx(round(length / v), abs=1e-9)
+            odd += round(length / v) % 2
         assert 0.1 <= p.cap_height_um / p.height_um <= 0.4
         assert 1.0 <= p.height_um / p.pitch_um <= 1.1
+        assert z_aligned(p, 40) and z_aligned(p, 80)
+    assert odd > 0  # the grid is pitch / 40, not a coarser one
 
 
 def test_one_cell_equals_full_patch():

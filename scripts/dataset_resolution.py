@@ -7,8 +7,11 @@ and prints the relative change of each output between successive resolutions:
 - plain: sample_params, full-height copper pillars;
 - capped_unaligned: sample_capped_params, solder cap and pads as drawn;
 - capped: sample_capped_aligned_params, the same with height, cap and pad
-  thickness moved to whole twentieths of the pitch, so every segment boundary
-  is a voxel face at 20, 40 and 80 voxels per pitch.
+  thickness moved to whole fortieths of the pitch, so every segment boundary
+  is a voxel face at 40 and 80 voxels per pitch (the dataset's sampler);
+- capped_grid20: the same moved to whole twentieths instead, solved at 20, 40
+  and 80, to see whether aligned thicknesses converge where unaligned ones
+  jump.
 
 Run: uv run python scripts/dataset_resolution.py [--out out/resolution.json]
      [--workers 6]   (several minutes; the 80-per-pitch solves dominate)
@@ -30,7 +33,8 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 
-from prochw.dataset import SAMPLERS  # noqa: E402
+from prochw.bumps import sample_capped_params  # noqa: E402
+from prochw.dataset import SAMPLERS, align_to_grid  # noqa: E402
 from prochw.solver import DEFAULT_K_BY_LABEL, effective_conductivity, voxelize_layer  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -38,15 +42,26 @@ SEEDS = [0, 1, 2, 3, 4]
 LEVELS = {
     "plain": [10, 20, 40, 80],
     "capped_unaligned": [20, 30, 40, 60, 80],
-    "capped": [20, 40, 80],
+    "capped": [40, 80],
+    "capped_grid20": [20, 40, 80],
 }
 FLOOR = 0.01  # percent
-COLOURS = {"plain": "#2471a3", "capped_unaligned": "0.45", "capped": "#c0392b"}
+COLOURS = {"plain": "#2471a3", "capped_unaligned": "0.45", "capped": "#c0392b",
+           "capped_grid20": "#b9770e"}
+MARKERS = {"plain": "o", "capped_unaligned": "s", "capped": "D", "capped_grid20": "^"}
+LINESTYLES = {"plain": "-", "capped_unaligned": "--", "capped": "-", "capped_grid20": "-"}
+
+
+def capped_grid20(seed: int):
+    return align_to_grid(sample_capped_params(seed), 20)
+
+
+SAMPLER_FNS = {**SAMPLERS, "capped_grid20": capped_grid20}
 
 
 def solve(job: tuple[str, int, int]) -> dict:
     sampler, seed, n = job
-    p = replace(SAMPLERS[sampler](seed), rows=1, cols=1)
+    p = replace(SAMPLER_FNS[sampler](seed), rows=1, cols=1)
     t0 = time.perf_counter()
     out = {"sampler": sampler, "seed": seed, "n": n}
     try:
@@ -87,7 +102,8 @@ def figure(table: dict, path: Path) -> None:
     fig, axes = plt.subplots(1, 2, figsize=(9, 3.9), dpi=150, facecolor="white", sharey=True)
     labels = {"plain": "Plain (full-height copper)",
               "capped_unaligned": "Capped, thicknesses as drawn",
-              "capped": "Capped, thicknesses on pitch/20 grid"}
+              "capped": "Capped, thicknesses on pitch/40 grid (dataset)",
+              "capped_grid20": "Capped, thicknesses on pitch/20 grid"}
     for ax, key in zip(axes, ("kx", "kz")):
         for sampler, levels in LEVELS.items():
             x = levels[1:]
@@ -95,9 +111,10 @@ def figure(table: dict, path: Path) -> None:
                              for a, b in zip(levels, levels[1:])]) * 100
             vals = np.clip(np.abs(vals), FLOOR, None)
             for j in range(vals.shape[1]):
-                ax.plot(x, vals[:, j], "-", color=COLOURS[sampler], lw=0.8, alpha=0.45)
-            ax.plot(x, np.nanmax(vals, axis=1), "o-", color=COLOURS[sampler], lw=2,
-                    ms=5, label=labels[sampler])
+                ax.plot(x, vals[:, j], LINESTYLES[sampler], color=COLOURS[sampler], lw=0.8,
+                        alpha=0.45)
+            ax.plot(x, np.nanmax(vals, axis=1), LINESTYLES[sampler], marker=MARKERS[sampler],
+                    color=COLOURS[sampler], lw=2, ms=6, label=labels[sampler])
         ax.set_xscale("log")
         ax.set_yscale("log")
         ax.set_ylim(FLOOR * 0.8, 30)
