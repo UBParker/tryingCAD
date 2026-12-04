@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 
 import numpy as np
 import scipy.sparse as sp
@@ -67,12 +68,22 @@ def voxelize_bump_layer(
     return np.repeat(plane[:, :, None], nz, axis=2)
 
 
-def effective_conductivity(
-    labels: np.ndarray,
-    k_by_label: Mapping[int, float],
-    axis: int,
-    voxel_size: float = 1.0,
-) -> float:
+@dataclass(frozen=True)
+class _Solution:
+    """Solved temperatures and the pieces needed to turn them into fluxes."""
+
+    k: np.ndarray
+    temperature: np.ndarray
+    g_lo: np.ndarray
+    g_hi: np.ndarray
+    i_lo: np.ndarray
+    i_hi: np.ndarray
+
+
+def _solve(
+    labels: np.ndarray, k_by_label: Mapping[int, float], axis: int, voxel_size: float
+) -> _Solution:
+    """Assemble and solve the finite-volume system with T = 1 / T = 0 on ``axis``."""
     labels = np.asarray(labels)
     lut = np.zeros(int(labels.max()) + 1)
     for lab, kv in k_by_label.items():
@@ -124,10 +135,92 @@ def effective_conductivity(
         T, info = spla.cg(A, rhs, M=M, rtol=1e-11, maxiter=20_000)
         if info != 0:
             raise RuntimeError(f"CG did not converge (info={info})")
-    q = float(np.sum(g_lo * (1.0 - T[i_lo])))
+    return _Solution(k=k, temperature=T, g_lo=g_lo, g_hi=g_hi, i_lo=i_lo, i_hi=i_hi)
+
+
+def _conductivity(sol: _Solution, axis: int, voxel_size: float) -> float:
+    """Heat entering through the T = 1 face, scaled to a conductivity for a unit drop."""
+    shape = sol.k.shape
+    h = voxel_size
+    q = float(np.sum(sol.g_lo * (1.0 - sol.temperature[sol.i_lo])))
     length = shape[axis] * h
-    area = n / shape[axis] * h * h
+    area = sol.k.size / shape[axis] * h * h
     return q * length / (area * 1.0)
+
+
+def effective_conductivity(
+    labels: np.ndarray,
+    k_by_label: Mapping[int, float],
+    axis: int,
+    voxel_size: float = 1.0,
+) -> float:
+    return _conductivity(_solve(labels, k_by_label, axis, voxel_size), axis, voxel_size)
+
+
+@dataclass(frozen=True)
+class ConductionField:
+    """Steady temperature and heat flux for one drive direction.
+
+    ``temperature`` has the shape of the labels and holds T at voxel centres,
+    with T = 1 on the low face of ``axis`` and T = 0 on the high face.
+    ``flux[d]`` is the heat flux density through the faces normal to axis d,
+    positive toward +d, with one more entry than the labels along d (boundary
+    faces included; insulated faces carry zero). Its unit is the conductivity
+    unit times the temperature unit over the length unit of ``voxel_size``: with
+    k in W/(m K), a 1 K drop and lengths in micrometres it is in W/(m um), that
+    is 1e6 W/m^2. ``conductivity`` equals ``effective_conductivity`` for the
+    same input.
+    """
+
+    temperature: np.ndarray
+    flux: tuple[np.ndarray, np.ndarray, np.ndarray]
+    conductivity: float
+    axis: int
+    voxel_size: float
+
+
+def conduction_field(
+    labels: np.ndarray,
+    k_by_label: Mapping[int, float],
+    axis: int,
+    voxel_size: float = 1.0,
+) -> ConductionField:
+    """Solve as ``effective_conductivity`` does and return the whole field.
+
+    Interior face fluxes are k_harm (T_a - T_b) / h, the same conductances the
+    solve used; on the two driven faces they are 2 k (1 - T) / h and 2 k T / h.
+    """
+    sol = _solve(labels, k_by_label, axis, voxel_size)
+    k, h = sol.k, voxel_size
+    T = sol.temperature.reshape(k.shape)
+    flux = []
+    for d in range(3):
+        face_shape = list(k.shape)
+        face_shape[d] += 1
+        q = np.zeros(face_shape)
+        a = [slice(None)] * 3
+        b = [slice(None)] * 3
+        a[d] = slice(0, -1)
+        b[d] = slice(1, None)
+        ka, kb = k[tuple(a)], k[tuple(b)]
+        inner = [slice(None)] * 3
+        inner[d] = slice(1, -1)
+        q[tuple(inner)] = 2 * ka * kb / (ka + kb) * (T[tuple(a)] - T[tuple(b)]) / h
+        if d == axis:
+            first = [slice(None)] * 3
+            last = [slice(None)] * 3
+            first[d] = slice(0, 1)
+            last[d] = slice(-1, None)
+            q[tuple(first)] = 2 * k[tuple(first)] * (1.0 - T[tuple(first)]) / h
+            q[tuple(last)] = 2 * k[tuple(last)] * T[tuple(last)] / h
+        flux.append(q)
+    return ConductionField(
+        temperature=T,
+        flux=(flux[0], flux[1], flux[2]),
+        conductivity=_conductivity(sol, axis, voxel_size),
+        axis=axis,
+        voxel_size=voxel_size,
+    )
 
 
 def effective_tensor(
