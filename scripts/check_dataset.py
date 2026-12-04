@@ -62,7 +62,7 @@ LABELS = {
     "pad_d_over_d": "pad diam. / diameter", "pad_thickness_um": "pad thickness, um",
     "pad_t_um": "pad thickness, um", "pad_t_over_h": "pad thickness / height",
     "f_cu_voxel": "copper fraction (voxels)", "f_sn_voxel": "solder fraction (voxels)",
-    "f_cu_exact": "copper fraction (exact)", "scale": "all lengths x factor",
+    "f_cu_exact": "copper fraction (exact)", "scale": "all lengths x 0.75 or 1.3",
 }
 DEAD_THRESHOLD = 1e-6
 
@@ -225,15 +225,16 @@ def fig_coverage(sets, path):
             if v and (max(v) > min(v) or name != "cap_over_h"):
                 if len(set(v)) == 1 and v[0] == 0:
                     continue  # plain set: no cap or pad
-                ax.hist(v, bins=bins, color=COLOURS[s["sampler"]], alpha=0.55,
-                        label=s["sampler"], edgecolor="white", linewidth=0.5)
+                ax.hist(v, bins=bins, weights=np.full(len(v), 1 / len(v)),
+                        color=COLOURS[s["sampler"]], alpha=0.55, label=s["sampler"],
+                        edgecolor="white", linewidth=0.5)
         ax.set_title(LABELS.get(name, name), fontsize=9)
         ax.tick_params(labelsize=7.5)
         _style(ax)
     handles = [plt.Rectangle((0, 0), 1, 1, color=COLOURS[s["sampler"]], alpha=0.6) for s in sets]
     fig.legend(handles, [f"{s['sampler']} (n = {len(s['records'])})" for s in sets],
                loc="upper center", ncol=len(sets), frameon=False, fontsize=9)
-    fig.supylabel("samples", fontsize=9)
+    fig.supylabel("fraction of samples", fontsize=9)
     fig.tight_layout(rect=(0, 0, 1, 0.95))
     fig.savefig(path, facecolor="white")
     plt.close(fig)
@@ -288,12 +289,12 @@ def fig_outputs(sets, path, sigma):
         bins = np.linspace(min(allv), max(allv), 30)
         for s in sets:
             v = [r[key] for r in s["records"] if r["status"] == "ok"]
-            ax.hist(v, bins=bins, color=COLOURS[s["sampler"]], alpha=0.55, edgecolor="white",
+            ax.hist(v, bins=bins, weights=np.full(len(v), 1 / len(v)), color=COLOURS[s["sampler"]], alpha=0.55, edgecolor="white",
                     linewidth=0.5, label=s["sampler"])
         ax.set_xlabel(label, fontsize=9)
         ax.tick_params(labelsize=8)
         _style(ax)
-    axes[0, 0].set_ylabel("samples", fontsize=9)
+    axes[0, 0].set_ylabel("fraction of samples", fontsize=9)
     axes[0, 0].legend(frameon=False, fontsize=8)
     for ax, key in zip(axes[1, :2], ("kx", "kz")):
         for s in sets:
@@ -317,7 +318,7 @@ def fig_outputs(sets, path, sigma):
     bins = np.linspace(0, max(allt), 30)
     for s in sets:
         t = [r["t_generate_s"] + r["t_solve_s"] for r in s["records"] if r["status"] == "ok"]
-        ax.hist(t, bins=bins, color=COLOURS[s["sampler"]], alpha=0.55, edgecolor="white",
+        ax.hist(t, bins=bins, weights=np.full(len(t), 1 / len(t)), color=COLOURS[s["sampler"]], alpha=0.55, edgecolor="white",
                 linewidth=0.5)
     ax.set_xlabel("time per sample, one worker, s", fontsize=9)
     ax.tick_params(labelsize=8)
