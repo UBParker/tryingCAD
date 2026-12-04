@@ -162,6 +162,34 @@ def in_cross_section(
     return inside
 
 
+def cross_section_vertices(
+    diameter_um: float, sides: int | None = None, n_circle: int = 180
+) -> np.ndarray:
+    """(n, 2) outline of a pillar cross-section about its centre, for drawing.
+
+    For a polygon these are its corners, at radius ``diameter_um / 2`` and angles
+    (2k + 1) pi / n from +x, the same polygon as ``in_cross_section`` and the CAD
+    solid. For ``sides=None`` they are ``n_circle`` points on the circle.
+    """
+    r = diameter_um / 2
+    if sides is None:
+        t = 2 * math.pi * np.arange(n_circle) / n_circle
+    else:
+        t = (2 * np.arange(sides) + 1) * math.pi / sides
+    return np.column_stack([r * np.cos(t), r * np.sin(t)])
+
+
+def diameter_for_fraction(fraction: float, pitch_um: float, sides: int | None = None) -> float:
+    """Diameter (circumdiameter for a polygon) giving copper area ``fraction`` of a pitch cell.
+
+    Inverts ``bump_volume_fraction``: circle d = 2 p sqrt(f / pi); regular n-gon
+    D = 2 p sqrt(2 f / (n sin(2 pi / n))).
+    """
+    if sides is None:
+        return 2 * pitch_um * math.sqrt(fraction / math.pi)
+    return 2 * pitch_um * math.sqrt(2 * fraction / (sides * math.sin(2 * math.pi / sides)))
+
+
 def _bump_solid(params: BumpLayerParams) -> Part:
     """One bump centred on the z axis, from z = 0 to z = height."""
     h, radius = params.height_um, params.diameter_um / 2
