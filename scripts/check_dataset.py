@@ -264,7 +264,8 @@ def fig_sensitivity(sets, path):
                 txt, colour = "not sampled", "0.5"
             else:
                 live = v > DEAD_THRESHOLD
-                txt = f"{100 * v:.2g} %" if live else f"dead\n({v:.0e})" if v > 0 else "dead\n(0)"
+                pct = f"{100 * v:.0f}" if v >= 0.1 else f"{100 * v:.2g}"
+                txt = f"{pct} %" if live else f"dead\n({v:.0e})" if v > 0 else "dead\n(0)"
                 colour = "white" if shown[i, j] > -3 else "black"
             ax.text(j, i, txt, ha="center", va="center", fontsize=8, color=colour)
     ax.set_xticks(range(len(cols)))
