@@ -22,3 +22,7 @@ build-backend = "uv_build"
 dev = [
     "pytest>=9.2.0",
 ]
+notebook = [
+    "ipykernel>=7.4.0",
+    "nbconvert>=7.17.2",
+]
