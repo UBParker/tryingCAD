@@ -16,7 +16,14 @@ import numpy as np
 import scipy.sparse as sp
 import scipy.sparse.linalg as spla
 
-from prochw.bumps import BumpLayerParams, in_cross_section
+from prochw.bumps import (
+    COPPER,
+    SOLDER,
+    UNDERFILL,
+    BumpLayerParams,
+    bump_segments,
+    in_cross_section,
+)
 
 DIRECT_MAX_UNKNOWNS = 40_000
 
@@ -39,6 +46,31 @@ K_COPPER = 401.0
 # Source type: vendor data sheet, typical value.
 # https://datasheets.tdx.henkel.com/LOCTITE-ECCOBOND-FP4531-en_GL.pdf
 K_UNDERFILL = 0.5
+# Solder cap, 57.26 W/(m K): Castin (Sn-2.5Ag-0.8Cu-0.5Sb, a tin-silver-copper
+# alloy with 0.5 % antimony), NIST and Colorado School of Mines, "Database for
+# Solder Properties with Emphasis on New Lead-free Solders", Release 4.0
+# (Siewert, Liu, Smith and Madeni, 11 February 2002), Table 2.2.2: "Thermal
+# Conductivity 57.26 W/(m.K)", next to "Thermal Diffusivity 35.82 +/- 0.18
+# mm2/s" and "Electrical Conductivity 8.25 MS/m", quoted from Seelig and
+# Suraski, Proc. 50th IEEE ECTC (2000). Temperature not stated.
+# Source type: government compilation (NIST) of a conference-paper value.
+# https://www.msed.nist.gov/solder/NIST_LeadfreeSolder_v4.pdf
+# Contradicting value: Indium Corporation, "Solder Ribbon and Foil" product
+# data sheet (Form No. 97621 (A4) R6), Indalloy 121, 96.5Sn/3.5Ag: thermal
+# conductivity 0.33 W/cm C at 85 C, that is 33 W/(m K), with electrical
+# conductivity 16.00 % of Cu. Source type: vendor data sheet.
+# https://conro.com/downloads/Manuals/Solder-Ribbon-and-Foil.pdf
+# The Wiedemann-Franz law with the Sommerfeld value L = 2.44e-8 W Ohm / K^2
+# fits the NIST row (L sigma T = 60 W/(m K) at 298 K for 8.25 MS/m) but not the
+# Indium row (16 % of 58 MS/m gives 81 W/(m K) at 358 K, against 33), so the
+# NIST value is used. Intermetallics (Cu6Sn5, Cu3Sn) and nickel are not
+# modelled: the NIST table that lists them (Table 1.19) mixes units within its
+# thermal conductivity row, and no other source was opened.
+K_SOLDER = 57.26
+
+# Default conductivity of each material label of prochw.bumps (0 underfill,
+# 1 copper, 2 solder).
+DEFAULT_K_BY_LABEL = {UNDERFILL: K_UNDERFILL, COPPER: K_COPPER, SOLDER: K_SOLDER}
 
 
 def voxelize_bump_layer(
@@ -66,6 +98,53 @@ def voxelize_bump_layer(
         inside = in_cross_section(c[:, None], c[None, :], diameter_um, sides)
     plane = np.tile(inside, (cols, rows)).astype(np.int8)  # x spans cols, y spans rows
     return np.repeat(plane[:, :, None], nz, axis=2)
+
+
+def voxelize_layer(params: BumpLayerParams, n_per_pitch: int) -> np.ndarray:
+    """Material labels (x, y, z) of a layer with segmented bumps, from ``bump_segments``.
+
+    Labels are those of ``prochw.bumps`` (0 underfill, 1 copper, 2 solder).
+    Voxels are cubes of side pitch / ``n_per_pitch``; the layer gets
+    nz = round(height / voxel) of them along z, as in ``voxelize_bump_layer``,
+    and voxel layer k stands for the model height
+    z_k = (k + 1/2) height / nz (the model is scaled along z by
+    nz * voxel / height, within half a voxel of 1). A voxel takes the label of
+    the segment whose [z0, z1) contains z_k and whose cross-section contains the
+    voxel centre in x and y; otherwise it is underfill.
+
+    Resolution along z: a segment is represented by the voxel layers whose
+    centres it contains, so its voxel thickness is within one voxel of its true
+    thickness, and a segment a few voxels thick carries a relative thickness
+    error of order one over that number. A segment that contains no voxel centre
+    (in practice one thinner than a voxel) would vanish from the grid; this
+    raises ``ValueError`` instead, naming the ``n_per_pitch`` needed.
+
+    With no cap and no pads the result equals ``voxelize_bump_layer`` exactly.
+    """
+    p, h = params.pitch_um, params.pitch_um / n_per_pitch
+    nz = max(1, int(round(params.height_um / h)))
+    zc = (np.arange(nz) + 0.5) * params.height_um / nz
+    c = (np.arange(n_per_pitch) + 0.5) * h - p / 2  # voxel centres in a cell
+    labels = np.zeros((params.cols * n_per_pitch, params.rows * n_per_pitch, nz), dtype=np.int8)
+    for seg in bump_segments(params):
+        layers = (zc >= seg.z0_um) & (zc < seg.z1_um)
+        if not layers.any():
+            needed = math.ceil(p / (seg.z1_um - seg.z0_um))
+            raise ValueError(
+                f"segment of label {seg.material} from z = {seg.z0_um} to {seg.z1_um} um "
+                f"contains no voxel centre at {n_per_pitch} voxels per pitch "
+                f"(voxel {h:.4g} um); it is thinner than a voxel, so use about {needed} "
+                f"or more voxels per pitch"
+            )
+        if params.sides is None:
+            inside = (c[:, None] ** 2 + c[None, :] ** 2) <= (seg.diameter_um / 2) ** 2
+        else:
+            inside = in_cross_section(c[:, None], c[None, :], seg.diameter_um, params.sides)
+        plane = np.tile(inside, (params.cols, params.rows))
+        block = labels[:, :, layers]
+        block[plane] = seg.material
+        labels[:, :, layers] = block
+    return labels
 
 
 @dataclass(frozen=True)
@@ -388,20 +467,85 @@ def square_array_series(
 
 
 def effective_tensor_for(
-    params: BumpLayerParams, n_per_pitch: int, k_bump: float, k_fill: float
+    params: BumpLayerParams,
+    n_per_pitch: int,
+    k_bump: float | None = None,
+    k_fill: float | None = None,
+    k_by_label: Mapping[int, float] | None = None,
 ) -> tuple[float, float, float]:
-    """Voxelize a generated layer at ``n_per_pitch`` voxels per pitch and return kx, ky, kz."""
-    labels = voxelize_bump_layer(
-        params.pitch_um,
-        params.diameter_um,
-        params.height_um,
-        params.rows,
-        params.cols,
-        n_per_pitch,
-        sides=params.sides,
-    )
+    """Voxelize a generated layer at ``n_per_pitch`` voxels per pitch and return kx, ky, kz.
+
+    Conductivities start from ``k_by_label`` (default ``DEFAULT_K_BY_LABEL``:
+    underfill, copper, solder); ``k_bump`` and ``k_fill``, when given, replace
+    the copper (label 1) and underfill (label 0) values, so the original call
+    ``effective_tensor_for(params, n, k_bump, k_fill)`` is unchanged.
+
+    The grid comes from ``voxelize_layer``: thin segments (pads, caps) need
+    enough voxels along z to be resolved. A segment's voxel thickness is within
+    one voxel of its true thickness, and a segment thinner than a voxel raises
+    ``ValueError`` rather than disappearing.
+    """
+    labels = voxelize_layer(params, n_per_pitch)
+    k = dict(DEFAULT_K_BY_LABEL if k_by_label is None else k_by_label)
+    if k_bump is not None:
+        k[COPPER] = k_bump
+    if k_fill is not None:
+        k[UNDERFILL] = k_fill
     voxel_size = params.pitch_um / n_per_pitch
     return tuple(  # type: ignore[return-value]
-        effective_conductivity(labels, {0: k_fill, 1: k_bump}, ax, voxel_size)
-        for ax in range(3)
+        effective_conductivity(labels, k, ax, voxel_size) for ax in range(3)
     )
+
+
+def _k_of(labels: np.ndarray, k_by_label: Mapping[int, float]) -> np.ndarray:
+    labels = np.asarray(labels)
+    lut = np.zeros(int(labels.max()) + 1)
+    for lab, kv in k_by_label.items():
+        if lab < lut.size:
+            lut[lab] = kv
+    return lut[labels].astype(float)
+
+
+def insulated_columns_estimate(
+    labels: np.ndarray, k_by_label: Mapping[int, float], axis: int = 2
+) -> float:
+    """Lower bound on the effective conductivity along ``axis``: insulated columns.
+
+    Each line of voxels along ``axis`` conducts on its own, its voxels in
+    series (harmonic mean along the line); the lines add in parallel
+    (arithmetic mean over the cross-section). No heat may cross between lines.
+
+    Why it is a lower bound: by Thomson's principle the true heat flow has the
+    least dissipation among all divergence-free flows carrying the same total
+    current, and the column-wise flow is one of them, so the true resistance is
+    at most the columns' and the conductivity at least theirs. On the voxel
+    grid each column's series value equals the chain of harmonic-mean face
+    conductances and half-cell end conductances the solver uses, so the bound
+    holds for the discrete solution too, not only for the continuum.
+    """
+    k = _k_of(labels, k_by_label)
+    columns = k.shape[axis] / np.sum(1.0 / k, axis=axis)
+    return float(np.mean(columns))
+
+
+def isothermal_planes_estimate(
+    labels: np.ndarray, k_by_label: Mapping[int, float], axis: int = 2
+) -> float:
+    """Upper bound on the effective conductivity along ``axis``: isothermal planes.
+
+    Each voxel layer normal to ``axis`` is replaced by its arithmetic mean
+    (perfect lateral conduction within the layer) and the layers add in series.
+
+    Why it is an upper bound: by Dirichlet's principle the true temperature has
+    the least dissipation among all fields with the same end temperatures, and
+    a temperature depending on the ``axis`` coordinate alone is one of them, so
+    the true conductivity is at most that field's. On the voxel grid the
+    z-only field gives layer-to-layer conductances
+    sum_columns 2 ka kb / (ka + kb), and a sum of series combinations is at most
+    the series combination of the sums, so this estimate from layer means lies
+    above that discrete bound and bounds the discrete solution as well.
+    """
+    k = _k_of(labels, k_by_label)
+    other = tuple(d for d in range(3) if d != axis)
+    planes = np.mean(k, axis=other)
+    return float(planes.size / np.sum(1.0 / planes))
