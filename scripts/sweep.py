@@ -19,6 +19,7 @@ from prochw.solver import (
     K_COPPER,
     K_UNDERFILL,
     effective_conductivity,
+    hashin_shtrikman_2d,
     parallel_bound,
     series_bound,
     voxelize_bump_layer,
@@ -42,22 +43,47 @@ def main() -> None:
         fr, ks = [1 - f, f], [K_UNDERFILL, K_COPPER]
         kz = effective_conductivity(labels, K, axis=2)
         kx = effective_conductivity(labels, K, axis=0)
-        rows.append((r, f_exact, f, kz, kx, series_bound(fr, ks), parallel_bound(fr, ks)))
+        hs_lo, hs_hi = hashin_shtrikman_2d(f, K_UNDERFILL, K_COPPER)
+        rows.append(
+            (r, f_exact, f, kz, kx, series_bound(fr, ks), parallel_bound(fr, ks), hs_lo, hs_hi)
+        )
 
     print(
         f"{'d/p':>5} {'f_exact':>8} {'f_voxel':>8} {'k_z':>9} {'k_xy':>8} "
-        f"{'series':>8} {'parallel':>9}   W/(m K)"
+        f"{'series':>8} {'parallel':>9} {'hs_lower':>9} {'k_xy/hs_lower':>14}   W/(m K)"
     )
-    for r, fe, f, kz, kx, lo, hi in rows:
-        print(f"{r:5.2f} {fe:8.4f} {f:8.4f} {kz:9.3f} {kx:8.3f} {lo:8.3f} {hi:9.3f}")
+    for r, fe, f, kz, kx, lo, hi, hs_lo, _ in rows:
+        print(
+            f"{r:5.2f} {fe:8.4f} {f:8.4f} {kz:9.3f} {kx:8.3f} {lo:8.3f} {hi:9.3f} "
+            f"{hs_lo:9.3f} {kx / hs_lo:14.4f}"
+        )
 
     a = np.array(rows)
-    fig, ax = plt.subplots(figsize=(8, 5), dpi=200, facecolor="white")
-    ax.plot(a[:, 2], a[:, 3], "o-", color="#c0392b", lw=3, ms=8, label="Solver, through layer (z)")
-    ax.plot(a[:, 2], a[:, 4], "s-", color="#2471a3", lw=2, ms=6, label="Solver, in plane (x)")
-    # Full-height columns make k_z equal the parallel bound exactly; draw it on top.
-    ax.plot(a[:, 2], a[:, 6], color="black", lw=1.2, ls="--", label="Parallel bound (equals z here)")
-    ax.plot(a[:, 2], a[:, 5], color="black", lw=1.2, ls=":", label="Series bound")
+    f = a[:, 2]
+    fig, ax = plt.subplots(figsize=(8, 6), dpi=200, facecolor="white")
+    # Through-layer group. Full-height columns make k_z equal the parallel bound
+    # exactly, so the bound is drawn as a thin dashed line on top of the solver curve.
+    ax.plot(f, a[:, 3], "o-", color="#c0392b", lw=3, ms=8, label="Solver, through layer (z)")
+    ax.plot(f, a[:, 6], color="black", lw=1.2, ls="--", label="Parallel bound (equals z here)")
+    ax.plot(f, a[:, 8], color="0.35", lw=1.4, ls="-.", label="Hashin-Shtrikman upper (2D)")
+    # In-plane group. The solver nearly coincides with the 2D lower bound at low
+    # fraction, so the solver is drawn as open markers on a thin line and the bound
+    # as a thin dark line above it, visible through the marker centres.
+    ax.plot(
+        f, a[:, 4], "s-", color="#2471a3", lw=1.0, ms=7, mfc="white", mew=1.5,
+        label="Solver, in plane (x)", zorder=3,
+    )
+    ax.plot(
+        f, a[:, 7], color="#1b2631", lw=1.0, ls="-", label="Hashin-Shtrikman lower (2D)",
+        zorder=4,
+    )
+    ax.plot(f, a[:, 5], color="black", lw=1.2, ls=":", label="Series bound")
+    ax.text(
+        0.36, 4.0,
+        "The 2D Hashin-Shtrikman bounds apply to in-plane\n"
+        "conduction only; they do not bound k_z.",
+        fontsize=8.5, color="0.25", ha="left", va="center",
+    )
     ax.set_yscale("log")
     ax.set_xlabel("Copper volume fraction in the voxel grid")
     ax.set_ylabel("Effective conductivity, W/(m K)")
@@ -67,7 +93,9 @@ def main() -> None:
         fontsize=10,
     )
     ax.grid(True, which="both", color="0.9", lw=0.6)
-    ax.legend(loc="upper left", frameon=False)
+    ax.legend(
+        loc="upper center", bbox_to_anchor=(0.5, -0.12), ncol=2, frameon=False, fontsize=9
+    )
     fig.tight_layout()
     OUT.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(OUT, facecolor="white")
