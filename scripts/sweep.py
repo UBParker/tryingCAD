@@ -60,11 +60,11 @@ def main() -> None:
             (r, f_exact, f, kz, kx, series_bound(fr, ks), parallel_bound(fr, ks), hs_lo, hs_hi, sq)
         )
 
-    # series_bnd is the series (harmonic-mean) bound; series is the square-array
+    # harmonic is the harmonic-mean (series) bound; series is the square-array
     # series of Godin 2012 to f^12.
     print(
         f"{'d/p':>5} {'f_exact':>8} {'f_voxel':>8} {'k_z':>9} {'k_xy':>8} "
-        f"{'series_bnd':>10} {'parallel':>9} {'hs_lower':>9} {'series':>8} "
+        f"{'harmonic':>10} {'parallel':>9} {'hs_lower':>9} {'series':>8} "
         f"{'k_xy/hs_lower':>14} {'k_xy/series':>12}   W/(m K)"
     )
     for r, fe, f, kz, kx, lo, hi, hs_lo, _, sq in rows:
@@ -103,7 +103,7 @@ def main() -> None:
         f_fine, sq_fine, color="#e67e22", lw=1.6, ls=(0, (4, 2)),
         label="Square-array series, to f^12 (Godin 2012)", zorder=5,
     )
-    ax.plot(f, a[:, 5], color="black", lw=1.2, ls=":", label="Series bound")
+    ax.plot(f, a[:, 5], color="black", lw=1.2, ls=":", label="Harmonic-mean bound")
     ax.text(
         0.33, 4.0,
         "The 2D Hashin-Shtrikman bounds apply to in-plane\n"
