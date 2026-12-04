@@ -117,6 +117,50 @@ def parallel_bound(fractions: Sequence[float], ks: Sequence[float]) -> float:
     return sum(f * kv for f, kv in zip(fractions, ks))
 
 
+def hashin_shtrikman_2d(
+    fraction_high: float, k_low: float, k_high: float
+) -> tuple[float, float]:
+    """Hashin-Shtrikman bounds on the conductivity of a 2D two-phase composite.
+
+    Returns (lower, upper). Valid for any two-phase material in two dimensions
+    whose effective conductivity tensor is isotropic, which includes a square
+    array of parallel cylinders conducting in the plane normal to their axes.
+
+    With phase 1 the low conductor (k1 = k_low, fraction f1 = 1 - f2) and phase 2
+    the high conductor (k2 = k_high, fraction f2 = fraction_high), <k> = f1 k1 + f2 k2
+    and dimension d, Torquato and Chen (2018), eqs. (38) to (40), give
+
+        lower = <k> - f1 f2 (k2 - k1)^2 / (d k1 + (k2 - k1) f1)
+        upper = <k> - f1 f2 (k2 - k1)^2 / (d k2 + (k1 - k2) f2)
+
+    which for d = 2 simplify to
+
+        lower = k1 (k1 + k2 + f2 (k2 - k1)) / (k1 + k2 - f2 (k2 - k1))
+        upper = k2 (k1 + k2 - f1 (k2 - k1)) / (k1 + k2 + f1 (k2 - k1))
+
+    The lower bound is the Maxwell Garnett value for circular high-conductivity
+    inclusions in a low-conductivity matrix (coated cylinders with the low phase
+    outside); the upper bound swaps the roles.
+
+    Source: S. Torquato and D. Chen, "Multifunctional hyperuniform cellular
+    networks: optimality, anisotropy and disorder", Multifunct. Mater. 1, 015001
+    (2018), doi:10.1088/2399-7532/aaca91; preprint https://arxiv.org/abs/1808.02553.
+    Original derivation (3D): Z. Hashin and S. Shtrikman, J. Appl. Phys. 33, 3125 (1962).
+    """
+    if not 0.0 <= fraction_high <= 1.0:
+        raise ValueError("fraction_high must be in [0, 1]")
+    if not 0.0 < k_low <= k_high:
+        raise ValueError("need 0 < k_low <= k_high")
+    d = 2
+    f1, f2 = 1.0 - fraction_high, fraction_high
+    k1, k2 = k_low, k_high
+    mean = f1 * k1 + f2 * k2
+    num = f1 * f2 * (k2 - k1) ** 2
+    lower = mean - num / (d * k1 + (k2 - k1) * f1)
+    upper = mean - num / (d * k2 + (k1 - k2) * f2)
+    return lower, upper
+
+
 def effective_tensor_for(
     params: BumpLayerParams, n_per_pitch: int, k_bump: float, k_fill: float
 ) -> tuple[float, float, float]:

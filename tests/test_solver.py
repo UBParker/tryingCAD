@@ -4,8 +4,11 @@ import numpy as np
 import pytest
 
 from prochw.solver import (
+    K_COPPER,
+    K_UNDERFILL,
     effective_conductivity,
     effective_tensor,
+    hashin_shtrikman_2d,
     parallel_bound,
     series_bound,
     voxelize_bump_layer,
@@ -91,3 +94,89 @@ def test_volume_fraction_converges():
         errs.append(abs(labels.mean() - exact))
     assert errs[2] < errs[1] < errs[0]
     assert errs[2] < 0.01
+
+
+# Hashin-Shtrikman bounds in two dimensions.
+
+HS_FRACTIONS = np.linspace(0.0, 1.0, 41)
+HS_PAIRS = [(1.0, 1.0001), (1.0, 2.0), (0.5, 5.0), (0.5, 401.0), (1.0, 1e4)]
+
+
+@pytest.mark.parametrize("k_low, k_high", HS_PAIRS)
+def test_hs_2d_limits_ordering_and_wiener(k_low, k_high):
+    lo0, hi0 = hashin_shtrikman_2d(0.0, k_low, k_high)
+    lo1, hi1 = hashin_shtrikman_2d(1.0, k_low, k_high)
+    assert lo0 == pytest.approx(k_low, rel=1e-12)
+    assert hi0 == pytest.approx(k_low, rel=1e-12)
+    assert lo1 == pytest.approx(k_high, rel=1e-12)
+    assert hi1 == pytest.approx(k_high, rel=1e-12)
+    for f in HS_FRACTIONS:
+        fr, ks = [1 - f, f], [k_low, k_high]
+        lo, hi = hashin_shtrikman_2d(f, k_low, k_high)
+        s, p = series_bound(fr, ks), parallel_bound(fr, ks)
+        eps = 1e-12 * p
+        assert s - eps <= lo <= hi + eps
+        assert hi <= p + eps
+
+
+def test_hs_2d_equal_conductivities():
+    for f in HS_FRACTIONS:
+        lo, hi = hashin_shtrikman_2d(f, 3.7, 3.7)
+        assert lo == pytest.approx(3.7, rel=1e-14)
+        assert hi == pytest.approx(3.7, rel=1e-14)
+
+
+def test_hs_2d_hand_value():
+    # f = 1/2, k = 1 and 3: <k> = 2, f1 f2 (k2 - k1)^2 = 1, so the lower bound
+    # is 2 - 1/(2*1 + 2*0.5) = 5/3 and the upper is 2 - 1/(2*3 - 2*0.5) = 9/5.
+    lo, hi = hashin_shtrikman_2d(0.5, 1.0, 3.0)
+    assert lo == pytest.approx(5 / 3, rel=1e-14)
+    assert hi == pytest.approx(9 / 5, rel=1e-14)
+
+
+def test_hs_2d_rejects_bad_input():
+    with pytest.raises(ValueError):
+        hashin_shtrikman_2d(0.5, 2.0, 1.0)
+    with pytest.raises(ValueError):
+        hashin_shtrikman_2d(1.2, 1.0, 2.0)
+    with pytest.raises(ValueError):
+        hashin_shtrikman_2d(0.5, 0.0, 2.0)
+
+
+# Solver against the bounds. The in-plane problem of full-height pillars is
+# two-dimensional, and the square array has square symmetry, so its in-plane
+# conductivity tensor is isotropic and the 2D Hashin-Shtrikman bounds apply.
+#
+# Discretisation tolerance. Refining the field on the same voxel geometry
+# (splitting each voxel into 2x2, 4x4 and 8x8 sub-voxels, which leaves the
+# copper fraction unchanged) shows that at 40 voxels per pitch the solver
+# underestimates k_xy of that geometry by 0.30 % at d/p = 0.2, 0.71 % at 0.5
+# and 1.91 % at 0.9, always from below, with the error roughly halving per
+# refinement (first order). So the lower bound gets a 2 % allowance and the
+# upper bound none, since an underestimate cannot push the solver above it.
+HS_N_PER_PITCH = 40
+HS_LOWER_TOL = 0.02
+
+
+def in_plane_and_fraction(d_over_p):
+    p = 20.0
+    labels = voxelize_bump_layer(p, d_over_p * p, 2 * p / HS_N_PER_PITCH, 2, 2, HS_N_PER_PITCH)
+    k = effective_conductivity(labels, {0: K_UNDERFILL, 1: K_COPPER}, axis=0)
+    return k, float(labels.mean())
+
+
+@pytest.mark.parametrize("d_over_p", [0.2, 0.35, 0.5, 0.65, 0.8, 0.9])
+def test_bump_layer_in_plane_within_hs_2d(d_over_p):
+    k, f = in_plane_and_fraction(d_over_p)
+    lo, hi = hashin_shtrikman_2d(f, K_UNDERFILL, K_COPPER)
+    assert k >= lo * (1 - HS_LOWER_TOL)
+    assert k <= hi
+
+
+@pytest.mark.parametrize("d_over_p", [0.2, 0.3])
+def test_bump_layer_in_plane_near_hs_lower_at_low_fraction(d_over_p):
+    # Dilute circular inclusions: the 2D lower bound is exact to first order in
+    # the fraction, so the solver should sit within a few percent of it.
+    k, f = in_plane_and_fraction(d_over_p)
+    lo, _ = hashin_shtrikman_2d(f, K_UNDERFILL, K_COPPER)
+    assert abs(k / lo - 1) < 0.03
