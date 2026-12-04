@@ -151,12 +151,13 @@ def test_hs_2d_rejects_bad_input():
 # Discretisation error, measured by refining the circle: voxelizing the same
 # cylinder at 40, 80, 160, 320 and 640 voxels per pitch and comparing with the
 # square-array series to f^12 (Godin 2012) at each grid's own copper fraction.
-# At 40 voxels per pitch the solver overestimates k_xy, by 0.02 to 0.8 % for
-# copper fractions up to 0.45 (0.40 % at d/p = 0.5, 0.80 % at 0.7 and 0.75),
-# 1.0 % at f = 0.51, 2.0 % at 0.57 and 4.9 % at 0.64. The ratio falls toward 1
-# roughly by half per doubling (first order, from above; d/p = 0.2 is the one
-# exception, 1.0002 at 40 and 1.0005 at 80), and at 640 voxels per pitch it is
-# within 0.1 % up to f = 0.45. Subdividing each voxel of a fixed 40-per-pitch
+# At 40 voxels per pitch the solver lies above the series by 0.02 to 0.8 % for
+# copper fractions up to 0.45 (0.40 % at d/p = 0.5, 0.80 % at 0.7 and 0.75) and
+# 1.0 % at f = 0.51. The excess falls toward 0 roughly by half per doubling
+# (first order, from above; d/p = 0.2 is the one exception, 1.0002 at 40 and
+# 1.0005 at 80), and at 640 voxels per pitch it is within 0.1 % up to f = 0.45.
+# Above about f = 0.5 the series' omitted terms dominate: at 640 voxels per
+# pitch the solver is still 0.7 % above it at f = 0.57 and 3.1 % at 0.64. Subdividing each voxel of a fixed 40-per-pitch
 # geometry instead (2x2 to 8x8 sub-voxels, same copper fraction) isolates the
 # solver's own field error, which has the opposite sign: k_xy of that voxel
 # geometry is underestimated by 0.30 % at d/p = 0.2 to 1.07 % at 0.7. The
