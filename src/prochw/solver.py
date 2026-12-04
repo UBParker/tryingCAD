@@ -14,6 +14,8 @@ import numpy as np
 import scipy.sparse as sp
 import scipy.sparse.linalg as spla
 
+from prochw.bumps import BumpLayerParams
+
 DIRECT_MAX_UNKNOWNS = 40_000
 
 # Material conductivities in W/(m K); see docs/materials.md.
@@ -113,3 +115,22 @@ def series_bound(fractions: Sequence[float], ks: Sequence[float]) -> float:
 
 def parallel_bound(fractions: Sequence[float], ks: Sequence[float]) -> float:
     return sum(f * kv for f, kv in zip(fractions, ks))
+
+
+def effective_tensor_for(
+    params: BumpLayerParams, n_per_pitch: int, k_bump: float, k_fill: float
+) -> tuple[float, float, float]:
+    """Voxelize a generated layer at ``n_per_pitch`` voxels per pitch and return kx, ky, kz."""
+    labels = voxelize_bump_layer(
+        params.pitch_um,
+        params.diameter_um,
+        params.height_um,
+        params.rows,
+        params.cols,
+        n_per_pitch,
+    )
+    voxel_size = params.pitch_um / n_per_pitch
+    return tuple(  # type: ignore[return-value]
+        effective_conductivity(labels, {0: k_fill, 1: k_bump}, ax, voxel_size)
+        for ax in range(3)
+    )
