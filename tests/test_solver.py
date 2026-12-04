@@ -152,9 +152,10 @@ def test_hs_2d_rejects_bad_input():
 # cylinder at 40, 80, 160, 320 and 640 voxels per pitch and comparing with the
 # square-array series to f^12 (Godin 2012) at each grid's own copper fraction.
 # At 40 voxels per pitch the solver lies above the series by 0.02 to 0.8 % for
-# copper fractions up to 0.45 (0.40 % at d/p = 0.5, 0.80 % at 0.7 and 0.75) and
-# 1.0 % at f = 0.51. The excess falls toward 0 roughly by half per doubling
-# (first order, from above; d/p = 0.2 is the one exception, 1.0002 at 40 and
+# copper fractions up to 0.45 (0.40 % at d/p = 0.5, 0.81 % at 0.7 and 0.75) and
+# 1.0 % at f = 0.51. The excess falls toward 0 from above, though not at a
+# clean first order (observed orders 0.46 to 1.27 per doubling over d/p 0.25
+# to 0.75, docs/convergence.txt; d/p = 0.2 is not monotone, 1.0002 at 40 and
 # 1.0005 at 80), and at 640 voxels per pitch it is within 0.1 % up to f = 0.45.
 # Above about f = 0.5 the series' omitted terms dominate: at 640 voxels per
 # pitch the solver is still 0.7 % above it at f = 0.57 and 3.1 % at 0.64. Subdividing each voxel of a fixed 40-per-pitch
@@ -284,7 +285,7 @@ def test_solver_converges_to_square_array_series():
 def test_solver_agrees_with_square_array_series(d_over_p):
     # Sweep points with copper fraction at most 0.45 (d/p up to 0.75). From the
     # refinement measurements above, the solver at 40 voxels per pitch lies
-    # 0.02 to 0.80 % above the series here, and the series to f^12 agrees with
+    # 0.02 to 0.81 % above the series here, and the series to f^12 agrees with
     # the 640-per-pitch solver to 0.1 %. So allow up to 1.0 % above and at most
     # 0.1 % below (the series' own measured uncertainty, since the grid error is
     # upward).
