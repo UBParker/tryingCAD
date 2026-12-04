@@ -8,16 +8,20 @@ bumps from far to near (each with its back faces culled), then underfill faces
 pointing toward the viewer. For a box with opaque objects inside, that order
 composites correctly.
 
-Used by scripts/render_gallery.py.
+Also 2D helpers for top views and slices: pillar outlines and chords.
+Used by scripts/render_gallery.py and notebooks/octagon_columns.ipynb.
 """
 
 from __future__ import annotations
 
+import dataclasses
+
 import numpy as np
-from build123d import GeomType
+from build123d import GeomType, Pos
+from matplotlib.patches import Polygon
 from mpl_toolkits.mplot3d.art3d import Line3DCollection, Poly3DCollection
 
-from prochw.bumps import generate_bump_layer
+from prochw.bumps import bump_centres, cross_section_vertices, generate_bump_layer
 
 COPPER = np.array([0.78, 0.45, 0.24])
 UNDERFILL = np.array([0.55, 0.70, 0.86])
@@ -52,6 +56,21 @@ def shade(normals: np.ndarray, base: np.ndarray) -> np.ndarray:
     """Lambert shading with an ambient floor, one RGB per triangle."""
     lam = np.clip(normals @ LIGHT, 0, 1)
     return np.clip(base[None, :] * (0.55 + 0.6 * lam[:, None]), 0, 1)
+
+
+def add_shaded_solid(ax, solid, eye: np.ndarray, tol: float, zorder: int,
+                     base: np.ndarray = COPPER) -> None:
+    """Draw one convex solid, opaque and Lambert-shaded, with its back faces culled."""
+    c = np.array(tuple(solid.center()))
+    tris = triangles(solid, tol)
+    n = outward_normals(tris, c)
+    visible = n @ eye > 0
+    ax.add_collection3d(
+        # Edges in the face colour hide the antialiasing seams between triangles.
+        Poly3DCollection(tris[visible], facecolors=shade(n[visible], base),
+                         edgecolors=shade(n[visible], base), linewidths=0.4,
+                         zorder=zorder)
+    )
 
 
 def draw_patch(
@@ -111,16 +130,7 @@ def draw_patch(
 
     bumps = sorted(layer.bumps.solids(), key=lambda s: np.array(tuple(s.center())) @ eye)
     for bump in bumps:
-        c = np.array(tuple(bump.center()))
-        tris = triangles(bump, tol)
-        n = outward_normals(tris, c)
-        visible = n @ eye > 0
-        ax.add_collection3d(
-            # Edges in the face colour hide the antialiasing seams between triangles.
-            Poly3DCollection(tris[visible], facecolors=shade(n[visible], COPPER),
-                             edgecolors=shade(n[visible], COPPER), linewidths=0.4,
-                             zorder=z)
-        )
+        add_shaded_solid(ax, bump, eye, tol, zorder=z)
         z += 1
 
     add_faces(front_faces)
@@ -158,3 +168,58 @@ def label(params) -> str:
         f"pitch {params.pitch_um:.1f} µm, {size}\n"
         f"height {params.height_um:.1f} µm, square {params.rows} × {params.cols}"
     )
+
+
+def draw_column(ax, params, elev: float, azim: float, zoom: float = 1.0) -> None:
+    """One pillar of ``params`` on its own, centred on the origin in x and y.
+
+    Only the first bump is drawn and the underfill is left out. The axes keep
+    equal scale in x, y and z, so the pillar's proportions are true.
+    """
+    single = dataclasses.replace(params, rows=1, cols=1)
+    bump = generate_bump_layer(single).bumps.solids()[0]
+    p, h = single.pitch_um, single.height_um
+    bump = Pos(-p / 2, -p / 2, 0) * bump
+    add_shaded_solid(ax, bump, eye_vector(elev, azim), single.diameter_um / 80, zorder=0)
+    r = single.diameter_um / 2
+    ax.set_xlim(-r, r)
+    ax.set_ylim(-r, r)
+    ax.set_zlim(0, h)
+    ax.set_box_aspect((2 * r, 2 * r, h), zoom=zoom)
+    ax.view_init(elev=elev, azim=azim)
+    ax.set_proj_type("ortho")
+    ax.set_axis_off()
+
+
+def draw_outlines(ax, params, **kwargs) -> list:
+    """Top-view outline of every pillar of ``params`` in model coordinates (x, y).
+
+    The outline is the exact cross-section from ``cross_section_vertices``.
+    Keyword arguments go to ``matplotlib.patches.Polygon``; returns the patches.
+    """
+    style = {"fill": False, "edgecolor": "black", "linewidth": 1.0}
+    style.update(kwargs)
+    shape = cross_section_vertices(params.diameter_um, params.sides)
+    patches = []
+    for x, y in bump_centres(params):
+        patch = Polygon(shape + (x, y), closed=True, **style)
+        ax.add_patch(patch)
+        patches.append(patch)
+    return patches
+
+
+def chord_half_width(diameter_um: float, sides: int | None, dy: float) -> float:
+    """Half the width of the cross-section along x on the line at offset ``dy`` from its centre.
+
+    Zero when the line misses the pillar. Used to draw pillar edges on a
+    vertical slice parallel to x.
+    """
+    r = diameter_um / 2
+    if sides is None:
+        return float(np.sqrt(max(r * r - dy * dy, 0.0)))
+    v = cross_section_vertices(diameter_um, sides)
+    xs = []
+    for (x0, y0), (x1, y1) in zip(v, np.roll(v, -1, axis=0)):
+        if (y0 - dy) * (y1 - dy) <= 0 and y0 != y1:
+            xs.append(x0 + (dy - y0) * (x1 - x0) / (y1 - y0))
+    return float(max(xs)) if xs else 0.0
