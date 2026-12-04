@@ -71,6 +71,7 @@ Every sampled range, material value and bound formula, from [docs/sources.md](do
 | Epoxy underfill conductivity | 0.5 W/(m K) | illustrative, no source | illustrative |
 | Series and parallel (Wiener) bounds | eqs. (19) to (21) | Ferguson and Bazant 2012, "Nonequilibrium Thermodynamics of Porous Electrodes", J. Electrochem. Soc. 159, A1967. [doi:10.1149/2.048212jes](https://doi.org/10.1149/2.048212jes) ([arXiv:1204.2934](https://arxiv.org/abs/1204.2934), where the equations were read) | journal paper; equations read in the arXiv preprint |
 | Hashin-Shtrikman bounds in d dimensions, used with d = 2 | eqs. (38) to (40) | Torquato and Chen 2018, "Multifunctional hyperuniform cellular networks: optimality, anisotropy and disorder", Multifunct. Mater. 1, 015001. [doi:10.1088/2399-7532/aaca91](https://doi.org/10.1088/2399-7532/aaca91) ([arXiv:1808.02553](https://arxiv.org/abs/1808.02553), where the equations were read) | journal paper; equations read in the arXiv preprint |
+| Square-array series, to f^5 | eq. (76) | Godin 2012, "The effective conductivity of a periodic lattice of circular inclusions", J. Math. Phys. 53, 063703. [doi:10.1063/1.4726213](https://doi.org/10.1063/1.4726213) ([arXiv:1201.1419](https://arxiv.org/abs/1201.1419), where the equation was read) | journal paper; equation read in the arXiv preprint |
 
 ## What this does not do
 
