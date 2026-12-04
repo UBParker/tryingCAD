@@ -24,6 +24,8 @@ from mpl_toolkits.mplot3d.art3d import Line3DCollection, Poly3DCollection
 from prochw.bumps import bump_centres, cross_section_vertices, generate_bump_layer
 
 COPPER = np.array([0.78, 0.45, 0.24])
+SOLDER_GREY = np.array([0.90, 0.88, 0.85])
+MATERIAL_COLOURS = {"copper": COPPER, "solder": SOLDER_GREY}
 UNDERFILL = np.array([0.55, 0.70, 0.86])
 UNDERFILL_ALPHA = 0.28
 EDGE = (0.25, 0.35, 0.45)
@@ -128,9 +130,17 @@ def draw_patch(
                                          linewidths=0.6, zorder=z))
     z += 1
 
-    bumps = sorted(layer.bumps.solids(), key=lambda s: np.array(tuple(s.center())) @ eye)
-    for bump in bumps:
-        add_shaded_solid(ax, bump, eye, tol, zorder=z)
+    # Every bump segment is a convex solid; each is coloured by its material.
+    # Without caps or pads this is one copper solid per bump, as before.
+    pieces = [
+        (solid, MATERIAL_COLOURS[name])
+        for name, shape in layer.materials.items()
+        if name != "underfill"
+        for solid in shape.solids()
+    ]
+    pieces.sort(key=lambda sc: np.array(tuple(sc[0].center())) @ eye)
+    for bump, base in pieces:
+        add_shaded_solid(ax, bump, eye, tol, zorder=z, base=base)
         z += 1
 
     add_faces(front_faces)
